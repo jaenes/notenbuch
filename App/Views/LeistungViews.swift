@@ -263,6 +263,7 @@ struct ErfassungsZeile: View {
                 #if os(iOS)
                 .keyboardType(.numbersAndPunctuation)
                 #endif
+                .allesMarkierenBeiFokus()
                 .onSubmit(uebernehmen)
                 .onChange(of: fokus) { _, f in if !f { uebernehmen() } }
         }

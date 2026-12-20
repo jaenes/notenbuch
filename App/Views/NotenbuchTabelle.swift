@@ -145,6 +145,7 @@ struct NotenbuchTabelle: View {
         case .leistung(let l):
             Button { blatt = .leistung(l) } label: {
                 VStack(spacing: 2) {
+                    if l.geplant { Text("geplant").font(.system(size: 9, weight: .semibold)).foregroundStyle(.orange) }
                     Spacer(minLength: 0)
                     Text(l.titel).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
                     Text(l.datum.formatted(.dateTime.day().month(.twoDigits))).font(.caption2).foregroundStyle(.secondary)
@@ -156,12 +157,9 @@ struct NotenbuchTabelle: View {
                     }
                     .font(.caption2).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 3).padding(.bottom, 6)
+                .padding(.horizontal, 3).padding(.top, 3).padding(.bottom, 6)
                 .frame(width: zellbreite + 8, height: kopfhoehe)
                 .background(l.geplant ? Color.yellow.opacity(0.15) : Color.clear)
-                .overlay(alignment: .top) {
-                    if l.geplant { Text("geplant").font(.system(size: 9)).foregroundStyle(.orange).padding(.top, 2) }
-                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

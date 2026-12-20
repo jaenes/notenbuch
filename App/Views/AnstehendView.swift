@@ -91,7 +91,7 @@ struct GesamtAnstehendView: View {
         if let sj = schuljahre.first {
             let hj = aktuellesHalbjahr(sj)
             List {
-                Section {
+                Section("Schuljahr \(sj.name)") {
                     if let ns = sj.notenschluss(hj) {
                         let tage = Notenschlussplaner.tageBis(ns, heute: Date())
                         VStack(alignment: .leading, spacing: 4) {
@@ -117,7 +117,7 @@ struct GesamtAnstehendView: View {
                     }
                 }
             }
-            .navigationTitle("Anstehend – Schuljahr \(sj.name)")
+            .navigationTitle("Anstehend")
         } else {
             ContentUnavailableView("Willkommen", systemImage: "book.closed",
                                    description: Text("Lege links ein Schuljahr und deine Lerngruppen an."))

@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 import ImageIO
 import UniformTypeIdentifiers
 import NotenbuchKern
@@ -169,6 +172,7 @@ struct NotenFeld: View {
             #if os(iOS)
             .keyboardType(.numbersAndPunctuation)
             #endif
+            .allesMarkierenBeiFokus()
             .onAppear { text = wert.map { Notenformat.anzeige($0, regeln: regeln) } ?? "" }
             .onChange(of: wert) { _, neu in
                 if !fokus { text = neu.map { Notenformat.anzeige($0, regeln: regeln) } ?? "" }
@@ -194,9 +198,24 @@ struct ZahlFeld: View {
             #if os(iOS)
             .keyboardType(.decimalPad)
             #endif
+            .allesMarkierenBeiFokus()
             .onAppear { text = zahlText(wert) }
             .onChange(of: wert) { _, neu in if !fokus { text = zahlText(neu) } }
             .onChange(of: text) { _, neu in wert = zahl(neu) }
+    }
+}
+
+extension View {
+    /// iPhone/iPad: Beim Antippen eines Zahlenfelds den alten Wert markieren, damit man ihn direkt überschreibt.
+    func allesMarkierenBeiFokus() -> some View {
+        #if os(iOS)
+        return self.onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { n in
+            guard let feld = n.object as? UITextField, feld.keyboardType != .default else { return }
+            DispatchQueue.main.async { feld.selectAll(nil) }
+        }
+        #else
+        return self
+        #endif
     }
 }
 

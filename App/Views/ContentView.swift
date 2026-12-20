@@ -4,13 +4,13 @@ import NotenbuchKern
 
 enum Auswahl: Hashable {
     case anstehend
-    case lerngruppe(Lerngruppe)
+    case lerngruppe(UUID)
 }
 
 struct ContentView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Schuljahr.beginn, order: .reverse) private var schuljahre: [Schuljahr]
-    @State private var auswahl: Auswahl? = .anstehend
+    @State private var auswahl: Auswahl?
     @State private var neuesSchuljahr = false
     @State private var neueLerngruppeIn: Schuljahr?
     @State private var schuljahrBearbeiten: Schuljahr?
@@ -24,7 +24,7 @@ struct ContentView: View {
                 ForEach(schuljahre) { sj in
                     Section {
                         ForEach(sj.lerngruppenSortiert) { lg in
-                            NavigationLink(value: Auswahl.lerngruppe(lg)) {
+                            NavigationLink(value: Auswahl.lerngruppe(lg.id)) {
                                 Label {
                                     VStack(alignment: .leading) {
                                         Text(lg.name).font(.headline)
@@ -72,9 +72,13 @@ struct ContentView: View {
             }
         } detail: {
             switch auswahl {
-            case .lerngruppe(let lg):
-                LerngruppeView(lerngruppe: lg)
-                    .id(lg.id)
+            case .lerngruppe(let id):
+                if let lg = schuljahre.flatMap({ $0.lerngruppen ?? [] }).first(where: { $0.id == id }) {
+                    LerngruppeView(lerngruppe: lg)
+                        .id(lg.id)
+                } else {
+                    GesamtAnstehendView()
+                }
             default:
                 if schuljahre.isEmpty {
                     ContentUnavailableView {
@@ -97,7 +101,7 @@ struct ContentView: View {
             SchuljahrFormular(schuljahr: sj)
         }
         .sheet(item: $neueLerngruppeIn) { sj in
-            LerngruppeFormular(schuljahr: sj) { lg in auswahl = .lerngruppe(lg) }
+            LerngruppeFormular(schuljahr: sj) { lg in auswahl = .lerngruppe(lg.id) }
         }
     }
 }
