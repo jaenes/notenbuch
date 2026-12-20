@@ -1,0 +1,6 @@
+Notenbuch.xcodeproj/
+.build/
+NotenbuchKern/.build/
+DerivedData/
+.DS_Store
+xcuserdata/

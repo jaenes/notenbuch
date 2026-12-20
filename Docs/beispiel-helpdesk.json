@@ -1,0 +1,40 @@
+{
+  "format": "help-desk/prozessnoten",
+  "version": 1,
+  "exportiertAm": "2026-12-20T09:30:00Z",
+  "lerngruppe": { "name": "7b", "fach": "Mathematik", "schuljahr": "2026/27" },
+  "skala": "note1bis6",
+  "schueler": [
+    { "id": "s-001", "vorname": "Anna", "nachname": "Bauer" },
+    { "id": "s-002", "vorname": "Ben", "nachname": "Celik" },
+    { "id": "s-003", "vorname": "Clara", "nachname": "Diaz" }
+  ],
+  "bewertungen": [
+    {
+      "id": "b-001",
+      "titel": "Lernlandschaft Brüche – Phase 1",
+      "datum": "2026-11-10",
+      "kategorie": "Prozessnoten",
+      "gewicht": 1,
+      "halbjahr": 1,
+      "noten": [
+        { "schuelerId": "s-001", "note": "2+", "kommentar": "arbeitet sehr selbstständig" },
+        { "schuelerId": "s-002", "note": 3 },
+        { "schuelerId": "s-003", "fehlt": true }
+      ]
+    },
+    {
+      "id": "b-002",
+      "titel": "Lerntagebuch November",
+      "datum": "2026-11-30",
+      "kategorie": "Prozessnoten",
+      "gewicht": 2,
+      "halbjahr": 1,
+      "noten": [
+        { "schuelerId": "s-001", "prozent": 91 },
+        { "schuelerId": "s-002", "prozent": 64 },
+        { "vorname": "Clara", "nachname": "Diaz", "prozent": 78 }
+      ]
+    }
+  ]
+}
