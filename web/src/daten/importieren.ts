@@ -44,7 +44,10 @@ export function uebernehmen(b: ImportBewertung, quelle: string, lg: Lerngruppe, 
     kategorieId: kategorie.id, datum: b.datum ?? vorhanden?.datum ?? heuteISO(), halbjahr: hj, art, maxPunkte,
     gewicht: b.gewicht > 0 ? b.gewicht : 1,
   } as Leistung
-  if (art === 'punkte' && !leistung.schluessel) leistung.schluessel = lg.standardSchluessel ?? standardSchluessel(regeln)
+  if (art === 'punkte' && !leistung.schluessel) {
+    leistung.schluessel = lg.standardSchluessel ?? standardSchluessel(regeln)
+    leistung.rundung = lg.standardSchluessel ? lg.standardRundung : undefined
+  }
   if (vorhanden) bericht.aktualisierteLeistungen++
   else bericht.neueLeistungen++
   neu.push(leistung)
@@ -72,7 +75,7 @@ export function uebernehmen(b: ImportBewertung, quelle: string, lg: Lerngruppe, 
     } else if (art === 'punkte' && ie.wert.art !== 'note') {
       e.punkte = ie.wert.wert
     } else {
-      const w = umrechnen(ie.wert, b.maxPunkte, schluessel, regeln)
+      const w = umrechnen(ie.wert, b.maxPunkte, schluessel, regeln, q.rundung(leistung, lg))
       if (w == null) { bericht.ungueltig.push(`${anzeigename(ie)} (${b.titel})`); continue }
       e.wert = w
     }

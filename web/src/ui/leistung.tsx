@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { store, useDaten } from '../daten/store'
-import type { Leistung, Leistungsart, Lerngruppe, Schueler } from '../daten/modell'
-import { Avatar, Blatt, Gruppe, Note, Schalter, Segment, ZahlFeld, Zeile, bestaetigen, useBlatt } from './basis'
-import { anzeige, leseZahl, parseNote, zahlText, type Rechenregeln } from '../kern/notenformat'
-import { mindestpunkte, sortiert, standardSchluessel, strengerSchluessel, type Notenschluessel } from '../kern/schluessel'
+import type { Leistung, Leistungsart, Lerngruppe, Schluesselvorlage, Schueler } from '../daten/modell'
+import { Avatar, Blatt, Gruppe, Note, Schalter, Segment, ZahlFeld, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
+import { anzeige, leseZahl, parseNote, zahlText } from '../kern/notenformat'
+import { RUNDUNG_NAME, sortiert, standardSchluessel, type Notenschluessel, type Rundung } from '../kern/schluessel'
+import { alsVorlagenStufen, ausVorlage, passendeVorlage } from '../kern/vorlagen'
+import { SchluesselTabelle, VorlagenAuswahl } from './notenschluessel'
 import { heuteISO } from '../kern/notenschluss'
 import { eintragSetzen } from './eintrag'
 import { StatusMarke } from './statusmarke'
@@ -72,9 +74,10 @@ export function LeistungDetail({ id }: { id: string }) {
       </Gruppe>
       {l.art === 'punkte' && (
         <Gruppe titel="Notenschlüssel">
-          {mindestpunkte(q.schluessel(l, lg), l.maxPunkte).map((m) => (
-            <Zeile key={m.wert} label={<Note wert={m.wert} regeln={regeln} />}><span className="klein">ab {zahlText(m.abPunkte)} P</span></Zeile>
-          ))}
+          <div style={{ padding: '8px 14px 10px' }}>
+            {(() => { const v = passendeVorlage(q.schluessel(l, lg), q.rundung(l, lg), q.vorlagen(regeln.skala), regeln); return v && <div className="klein" style={{ paddingBottom: 6 }}>Vorlage: <strong>{v.name}</strong></div> })()}
+            <SchluesselTabelle s={q.schluessel(l, lg)} gesamt={l.maxPunkte} rundung={q.rundung(l, lg)} regeln={regeln} anzeigeNote={(w) => anzeige(w, regeln)} />
+          </div>
         </Gruppe>
       )}
       <Gruppe>
@@ -152,6 +155,7 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { 
   const [geplant, setGeplant] = useState(leistung?.geplant ?? !!geplantStart)
   const [notiz, setNotiz] = useState(leistung?.notiz ?? '')
   const [schluessel, setSchluessel] = useState<Notenschluessel>(leistung?.schluessel ?? lg.standardSchluessel ?? standardSchluessel(regeln))
+  const [rundung, setRundung] = useState<Rundung>(leistung ? q.rundung(leistung, lg) : lg.standardRundung ?? 'exakt')
   const [alsStandard, setAlsStandard] = useState(false)
   const [schluesselOffen, setSchluesselOffen] = useState(false)
   const gueltig = titel.trim() && kategorieId && gewicht != null && gewicht >= 0 && (art === 'note' || (maxPunkte ?? 0) > 0)
@@ -159,11 +163,11 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { 
   const sichern = () => {
     const daten = {
       titel: titel.trim(), datum, halbjahr, kategorieId, art, maxPunkte: art === 'punkte' ? maxPunkte ?? 0 : 0,
-      gewicht: gewicht ?? 1, geplant, notiz, schluessel: art === 'punkte' ? schluessel : undefined,
+      gewicht: gewicht ?? 1, geplant, notiz, schluessel: art === 'punkte' ? schluessel : undefined, rundung: art === 'punkte' ? rundung : undefined,
     }
     if (leistung) store.aendern(leistung, daten)
     else store.anlegen<Leistung>({ typ: 'leistung', lerngruppeId: lg.id, quelle: '', ...daten })
-    if (art === 'punkte' && alsStandard) store.aendern(lg, { standardSchluessel: schluessel })
+    if (art === 'punkte' && alsStandard) store.aendern(lg, { standardSchluessel: schluessel.map(({ abPunkte: _, ...x }) => x), standardRundung: rundung })
     schliessen()
   }
 
@@ -191,9 +195,26 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { 
       {art === 'punkte' && (
         <Gruppe titel="Notenschlüssel">
           <Zeile label={`Beste Note ab ${zahlText(sortiert(schluessel)[0]?.abProzent)} %, ausreichend ab ${zahlText(bestehen?.abProzent ?? 0)} %`} onClick={() => setSchluesselOffen(!schluesselOffen)}>
-            <span className="link">{schluesselOffen ? 'Zuklappen' : 'Bearbeiten'}</span>
+            <span className="link">{schluesselOffen ? 'Zuklappen' : 'Grenzen ansehen/ändern'}</span>
           </Zeile>
-          {schluesselOffen && <SchluesselEditor s={schluessel} setze={setSchluessel} regeln={regeln} maxPunkte={maxPunkte ?? 0} />}
+          <Zeile label="Vorlage">
+            <VorlagenAuswahl skala={regeln.skala} aktuell={schluessel.some((x) => x.abPunkte != null) ? undefined : passendeVorlage(schluessel, rundung, q.vorlagen(regeln.skala), regeln)}
+              waehle={(v) => { setSchluessel(ausVorlage(v, regeln)); setRundung(v.rundung) }} />
+          </Zeile>
+          {schluesselOffen && <>
+            <Zeile label="Punktgrenzen">
+              <select value={rundung} onChange={(e) => setRundung(e.target.value as Rundung)}>
+                {(Object.keys(RUNDUNG_NAME) as Rundung[]).map((r) => <option key={r} value={r}>{RUNDUNG_NAME[r]}</option>)}
+              </select>
+            </Zeile>
+            <div style={{ padding: '4px 14px 10px' }}>
+              <SchluesselTabelle s={schluessel} gesamt={maxPunkte ?? 0} rundung={rundung} regeln={regeln} setze={setSchluessel} anzeigeNote={(w) => anzeige(w, regeln)} />
+            </div>
+            <Zeile><button className="link" onClick={() => {
+              const name = prompt('Name des neuen Notenschlüssels:')?.trim()
+              if (name) { store.anlegen<Schluesselvorlage>({ typ: 'schluesselvorlage', name, skala: regeln.skala, rundung, stufen: alsVorlagenStufen(schluessel, regeln) }); zeigeHinweis(`Schlüssel „${name}“ gespeichert`) }
+            }}>Als eigenen Schlüssel speichern …</button></Zeile>
+          </>}
           <Schalter label="Als Standard dieser Lerngruppe merken" wert={alsStandard} setze={setAlsStandard} />
         </Gruppe>
       )}
@@ -204,32 +225,3 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { 
   )
 }
 
-function SchluesselEditor({ s, setze, regeln, maxPunkte }: { s: Notenschluessel; setze: (s: Notenschluessel) => void; regeln: Rechenregeln; maxPunkte: number }) {
-  // Reihenfolge nach Note (beste oben) – ändert sich beim Tippen nicht
-  const reihenfolge = s.map((_, i) => i).sort((a, b) => (regeln.skala === 'note1bis6' ? s[a].wert - s[b].wert : s[b].wert - s[a].wert))
-  const mindest = (p: number) => Math.ceil(((p * maxPunkte) / 100) / 0.5 - 1e-9) * 0.5
-  return (
-    <>
-      <div style={{ display: 'flex', gap: 6, padding: '8px 14px', flexWrap: 'wrap' }}>
-        {regeln.skala === 'note1bis6' ? (
-          <>
-            <button className="knopf" onClick={() => setze(standardSchluessel(regeln, true))}>Standard mit Tendenzen</button>
-            <button className="knopf" onClick={() => setze(standardSchluessel(regeln, false))}>Ganze Noten</button>
-            <button className="knopf" onClick={() => setze(strengerSchluessel())}>Streng</button>
-          </>
-        ) : <button className="knopf" onClick={() => setze(standardSchluessel(regeln))}>Abitur-Tabelle</button>}
-      </div>
-      {reihenfolge.map((i) => (
-        <Zeile key={i} label={<Note wert={s[i].wert} regeln={regeln} />}>
-          <span className="klein">ab</span>
-          <ZahlFeld wert={s[i].abProzent} setze={(p) => p != null && setze(s.map((x, j) => (j === i ? { ...x, abProzent: p } : x)))} className="zahl" />
-          <span className="klein">%</span>
-          {maxPunkte > 0 && <span className="klein" style={{ width: 70, textAlign: 'right' }}>= {zahlText(mindest(s[i].abProzent))} P</span>}
-        </Zeile>
-      ))}
-      <div className="unter" style={{ padding: '6px 14px 10px', fontSize: 13, color: 'var(--text2)' }}>
-        Eine Stufe gilt ab dem Prozentsatz (einschließlich). Es wird exakt gerechnet: 42,5 von 50 sind genau 85 %.
-      </div>
-    </>
-  )
-}

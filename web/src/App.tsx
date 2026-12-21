@@ -8,6 +8,7 @@ import { heuteISO, kurzDatum } from './kern/notenschluss'
 import { LerngruppeSeite } from './ui/lerngruppe'
 import { SchuljahrFormular, LerngruppeFormular } from './ui/formulare'
 import { SyncSeite } from './ui/syncseite'
+import { VorlagenBlatt } from './ui/notenschluessel'
 import { beispieldatenAnlegen } from './daten/beispiel'
 
 // Mini-Router über den Hash (funktioniert auf GitHub Pages ohne Server-Konfiguration)
@@ -145,6 +146,11 @@ function Seitenleiste({ route }: { route: Route }) {
           </button>
         </div>
       ))}
+      {schuljahre.length > 0 && (
+        <button className="sl-eintrag link" style={{ color: 'var(--text2)', marginTop: 8 }} onClick={() => oeffnen(<VorlagenBlatt />)}>
+          ⚖︎ Notenschlüssel
+        </button>
+      )}
       {schuljahre.length === 0 && (
         <div className="leer" style={{ padding: '30px 16px' }}>
           <p>Noch kein Schuljahr angelegt.</p>

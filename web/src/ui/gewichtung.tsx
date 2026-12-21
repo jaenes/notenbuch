@@ -6,6 +6,8 @@ import { runden } from '../kern/rechner'
 import { geheZu } from '../App'
 import { GewichtBlatt } from './leistung'
 import { SymbolWahl } from './symbol'
+import { VorlagenAuswahl, VorlagenBlatt } from './notenschluessel'
+import { ausVorlage, passendeVorlage } from '../kern/vorlagen'
 
 export function Gewichtung({ lg }: { lg: Lerngruppe }) {
   const q = useDaten()
@@ -69,6 +71,15 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
             store.anlegen<Kategorie>({ typ: 'kategorie', lerngruppeId: lg.id, name: 'Prozessnoten', gewicht: summe > 0 ? summe / 4 : 1, sortierung: kats.length })
           }
         }} />
+      </Gruppe>
+
+      <Gruppe titel="Notenschlüssel" unter="Gilt für neue Punkte-Leistungen dieser Lerngruppe. Bereits angelegte Leistungen behalten ihren Schlüssel – den kannst du in der Leistung ändern.">
+        <Zeile label="Standard">
+          <VorlagenAuswahl skala={q.regeln(lg).skala}
+            aktuell={lg.standardSchluessel ? passendeVorlage(lg.standardSchluessel, lg.standardRundung ?? 'exakt', q.vorlagen(q.regeln(lg).skala), q.regeln(lg)) : undefined}
+            waehle={(v) => setze({ standardSchluessel: ausVorlage(v, q.regeln(lg)), standardRundung: v.rundung })} />
+        </Zeile>
+        <Zeile><button className="link" onClick={() => oeffnen(<VorlagenBlatt />)}>Notenschlüssel verwalten / eigenen anlegen …</button></Zeile>
       </Gruppe>
 
       <Gruppe titel="Mindestanzahl Noten" unter="Wer bis zum Notenschluss weniger Noten hat, erscheint unter „Anstehend“ und ist in der Tabelle markiert. Schüler mit überschriebener Zeugnisnote zählen nicht. 0 schaltet die Warnung aus.">

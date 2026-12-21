@@ -243,3 +243,15 @@ button.kopfzelle:hover, .kopf-link:hover { text-decoration: underline; text-deco
 .status-marke.nf6 { color: var(--rot); }
 .nt-marke { font-size: 8px; font-weight: 700; color: var(--teal); border: 1px solid var(--teal); border-radius: 4px; padding: 0 2px; line-height: 1.3; }
 .zelle .nt-marke { position: absolute; top: 4px; left: 5px; }
+
+/* Notenschlüssel-Tabelle */
+.schluessel-wrap { overflow-x: auto; }
+.schluessel { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+.schluessel th, .schluessel td { padding: 4px 8px; border-bottom: 1px solid var(--linie); text-align: right; }
+.schluessel thead th { font-size: 12px; font-weight: 600; color: var(--text2); text-align: right; }
+.schluessel thead th:first-child, .schluessel tbody th { text-align: center; }
+.schluessel tbody th { font-weight: 600; }
+.schluessel input.zahl { width: 64px; text-align: right; }
+.schluessel td.klein { color: var(--text2); }
+.schluessel td.von-hand, .schluessel td.von-hand input { color: var(--akzent); font-weight: 600; }
+input.feld.ungueltig { color: var(--rot); }

@@ -5,6 +5,34 @@ export interface Stufe {
   wert: number
   /** Ab diesem Prozentsatz (einschließlich). */
   abProzent: number
+  /** Von Hand gesetzte Punktgrenze (nur im Schlüssel einer einzelnen Leistung) – hat Vorrang vor dem Prozentsatz. */
+  abPunkte?: number
+}
+
+/**
+ * Wie aus dem Prozentsatz die Punktgrenze wird:
+ * exakt – keine Rundung (42,5 von 50 = genau 85 %)
+ * halb  – auf den nächsten halben Punkt (bei Gleichstand die niedrigere Grenze, zugunsten der Schüler)
+ * ganz  – auf den nächsten ganzen Punkt (ebenso)
+ */
+export type Rundung = 'exakt' | 'halb' | 'ganz'
+
+export const RUNDUNG_NAME: Record<Rundung, string> = {
+  exakt: 'exakt (keine Rundung)',
+  halb: 'auf halbe Punkte',
+  ganz: 'auf ganze Punkte',
+}
+
+/** Rechnerische Grenze in Punkten (ohne Rundung). */
+export const rechnerischeGrenze = (stufe: Stufe, gesamt: number) => (stufe.abProzent * gesamt) / 100
+
+/** Punktgrenze, ab der die Stufe gilt. */
+export function grenzePunkte(stufe: Stufe, gesamt: number, rundung: Rundung = 'exakt'): number {
+  if (stufe.abPunkte != null) return stufe.abPunkte
+  const exakt = rechnerischeGrenze(stufe, gesamt)
+  if (rundung === 'exakt') return exakt
+  const schritt = rundung === 'halb' ? 0.5 : 1
+  return Math.max(0, Math.ceil(exakt / schritt - 0.5 - EPSILON) * schritt)
 }
 
 export type Notenschluessel = Stufe[]
@@ -17,21 +45,28 @@ export function sortiert(s: Notenschluessel): Stufe[] {
  * Rechnet erreichte Punkte in eine Note um.
  * Exakter Vergleich (erreicht·100 ≥ Grenze·Gesamt), damit 42,5 von 50 bei 85 % wirklich 85 % sind.
  */
-export function wertAusPunkten(s: Notenschluessel, erreicht: number, gesamt: number): number | undefined {
+export function wertAusPunkten(s: Notenschluessel, erreicht: number, gesamt: number, rundung: Rundung = 'exakt'): number | undefined {
   if (!(gesamt > 0) || erreicht < 0) return undefined
   const e = Math.min(erreicht, gesamt)
   const liste = sortiert(s)
   for (const stufe of liste) {
-    if (e * 100 + EPSILON >= stufe.abProzent * gesamt) return stufe.wert
+    const erreichtStufe = stufe.abPunkte == null && rundung === 'exakt'
+      ? e * 100 + EPSILON >= stufe.abProzent * gesamt
+      : e + EPSILON >= grenzePunkte(stufe, gesamt, rundung)
+    if (erreichtStufe) return stufe.wert
   }
   return liste[liste.length - 1]?.wert
 }
 
-/** Mindestpunktzahl je Stufe (auf halbe Punkte aufgerundet). */
-export function mindestpunkte(s: Notenschluessel, gesamt: number, schritt = 0.5) {
+/**
+ * Mindestpunktzahl je Stufe. Bei „exakt“ wird für die Anzeige auf halbe Punkte aufgerundet
+ * (das ist die kleinste halbe Punktzahl, die die Stufe erreicht).
+ */
+export function mindestpunkte(s: Notenschluessel, gesamt: number, rundung: Rundung = 'exakt') {
   return sortiert(s).map((stufe) => {
-    const exakt = (stufe.abProzent * gesamt) / 100
-    return { wert: stufe.wert, abPunkte: Math.max(0, Math.ceil(exakt / schritt - EPSILON) * schritt) }
+    const rechnerisch = rechnerischeGrenze(stufe, gesamt)
+    const ab = stufe.abPunkte ?? (rundung === 'exakt' ? Math.max(0, Math.ceil(rechnerisch / 0.5 - EPSILON) * 0.5) : grenzePunkte(stufe, gesamt, rundung))
+    return { wert: stufe.wert, abPunkte: ab, rechnerisch, vonHand: stufe.abPunkte != null }
   })
 }
 

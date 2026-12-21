@@ -1,6 +1,8 @@
-import type { Abteilung, Datensatz, Eintrag, Kategorie, Leistung, Lerngruppe, Schueler, Schuljahr, Ueberschreibung } from './modell'
+import type { Abteilung, Schluesselvorlage, Datensatz, Eintrag, Kategorie, Leistung, Lerngruppe, Schueler, Schuljahr, Ueberschreibung } from './modell'
 import type { Rechenregeln } from '../kern/notenformat'
-import { standardSchluessel, wertAusPunkten, type Notenschluessel } from '../kern/schluessel'
+import { standardSchluessel, wertAusPunkten, type Notenschluessel, type Rundung } from '../kern/schluessel'
+import { FESTE_VORLAGEN, type Vorlage } from '../kern/vorlagen'
+import type { Notenskala } from '../kern/notenformat'
 import { berechne, schlechtesteNote, zaehlt, type EintragDaten, type Ergebnis, type Ueberschreibungen } from '../kern/rechner'
 import { uebersicht, heuteISO, tageBis, type LeistungInfo, type Punkt } from '../kern/notenschluss'
 import { Schulkalender } from '../kern/schultage'
@@ -123,12 +125,25 @@ export class Abfragen {
     return l.schluessel ?? lg.standardSchluessel ?? standardSchluessel(this.regeln(lg))
   }
 
+  /** Rundung der Punktgrenzen: die der Leistung, sonst die des Standardschlüssels. */
+  rundung(l: Leistung, lg: Lerngruppe): Rundung {
+    return l.schluessel ? l.rundung ?? 'exakt' : lg.standardRundung ?? 'exakt'
+  }
+
+  /** Mitgelieferte und eigene Notenschlüssel-Vorlagen, optional nur einer Skala. */
+  vorlagen(skala?: Notenskala): Vorlage[] {
+    const eigene = this.typ<Schluesselvorlage>('schluesselvorlage')
+      .map((v): Vorlage => ({ id: v.id, name: v.name, skala: v.skala, rundung: v.rundung, stufen: v.stufen }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }))
+    return [...FESTE_VORLAGEN, ...eigene].filter((v) => !skala || v.skala === skala)
+  }
+
   berechneterWert(e: Eintrag, l: Leistung, lg: Lerngruppe): number | undefined {
     if (e.status === 'unentschuldigt') return schlechtesteNote(lg.skala)
     if (e.status !== 'gewertet') return undefined
     if (l.art === 'note') return e.wert
     if (e.punkte == null || !(l.maxPunkte > 0)) return undefined
-    return wertAusPunkten(this.schluessel(l, lg), e.punkte, l.maxPunkte)
+    return wertAusPunkten(this.schluessel(l, lg), e.punkte, l.maxPunkte, this.rundung(l, lg))
   }
 
   wirksamerWert(e: Eintrag, l: Leistung, lg: Lerngruppe): number | undefined {

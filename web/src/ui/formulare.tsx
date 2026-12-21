@@ -3,9 +3,10 @@ import { Blatt, Gruppe, Schalter, Zeile, bestaetigen, useBlatt, zeigeHinweis } f
 import { SymbolWahl, symbolVorschlag } from './symbol'
 import { BUNDESLAENDER, Schulkalender, ferienLaden, type Ferien } from '../kern/schultage'
 import { heuteISO } from '../kern/notenschluss'
-import { store } from '../daten/store'
+import { store, useDaten } from '../daten/store'
 import { FARBEN, neueId, type Abteilung, type Datensatz, type Kategorie, type Lerngruppe, type Schueler, type Schuljahr } from '../daten/modell'
-import { skalaName, type Notenskala } from '../kern/notenformat'
+import { skalaName, standardRegeln, type Notenskala } from '../kern/notenformat'
+import { ausVorlage } from '../kern/vorlagen'
 import { geheZu } from '../App'
 
 export function SchuljahrFormular({ schuljahr }: { schuljahr?: Schuljahr }) {
@@ -137,6 +138,7 @@ const VORLAGEN: [string, [string, number][]][] = [
 
 export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
   const { schliessen } = useBlatt()
+  const q = useDaten()
   const [name, setName] = useState('')
   const [fach, setFach] = useState('')
   const [skala, setSkala] = useState<Notenskala>('note1bis6')
@@ -147,6 +149,8 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
   const [symbolGewaehlt, setSymbolGewaehlt] = useState(false)
   const [prozess, setProzess] = useState(false)
   const [abteilungId, setAbteilungId] = useState('')
+  const [schluesselId, setSchluesselId] = useState('')
+  const schluesselListe = q.vorlagen(skala)
   const sym = symbolGewaehlt ? symbol : symbolVorschlag(fach)
   /** Kategorien der Vorlage, bei Prozessnoten ergänzt um 20 % „Prozessnoten“ */
   const kategorien = (): [string, number][] => {
@@ -161,6 +165,8 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
       tendenz: 0.25, rundungsgrenze: 0.5, leereKategorienUmverteilen: true, jahresnoteAusBeidenHalbjahren: false,
       symbol: sym, prozessnoten: prozess || undefined, abteilungId: abteilungId || undefined,
     }
+    const sv = schluesselListe.find((v) => v.id === schluesselId)
+    if (sv) { lg.standardSchluessel = ausVorlage(sv, { ...standardRegeln, skala, tendenz: lg.tendenz }); lg.standardRundung = sv.rundung }
     const alle: Datensatz[] = [lg]
     kategorien().forEach(([n, g], i) =>
       alle.push({ typ: 'kategorie', id: neueId(), geaendert: 0, lerngruppeId: lg.id, name: n, gewicht: g, sortierung: i } as Kategorie))
@@ -185,8 +191,14 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
           </Zeile>
         )}
         <Zeile label="Skala">
-          <select value={skala} onChange={(e) => setSkala(e.target.value as Notenskala)}>
+          <select value={skala} onChange={(e) => { setSkala(e.target.value as Notenskala); setSchluesselId('') }}>
             {Object.entries(skalaName).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </Zeile>
+        <Zeile label="Notenschlüssel">
+          <select value={schluesselId} onChange={(e) => setSchluesselId(e.target.value)}>
+            <option value="">Standard</option>
+            {schluesselListe.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
         </Zeile>
         <Zeile label="Symbol"><span style={{ fontSize: 22 }}>{sym ?? '–'}</span></Zeile>

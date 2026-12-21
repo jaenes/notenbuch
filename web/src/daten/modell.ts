@@ -1,5 +1,6 @@
 import type { Notenskala } from '../kern/notenformat'
-import type { Notenschluessel } from '../kern/schluessel'
+import type { Notenschluessel, Rundung } from '../kern/schluessel'
+import type { VorlageStufe } from '../kern/vorlagen'
 import type { Eintragsstatus } from '../kern/rechner'
 import type { Ferien } from '../kern/schultage'
 
@@ -45,6 +46,8 @@ export interface Lerngruppe extends Basis {
   leereKategorienUmverteilen: boolean
   jahresnoteAusBeidenHalbjahren: boolean
   standardSchluessel?: Notenschluessel
+  /** Rundung der Punktgrenzen für den Standardschlüssel (fehlt = exakt) */
+  standardRundung?: Rundung
   /** Wie viele Noten jede Schülerin/jeder Schüler bis zum Notenschluss mindestens braucht (Standard 2). */
   mindestNoten?: number
   /** Emoji oder kurzes Kürzel für Seitenleiste und Titel */
@@ -87,6 +90,8 @@ export interface Leistung extends Basis {
   gewicht: number
   geplant: boolean
   schluessel?: Notenschluessel
+  /** Rundung der Punktgrenzen (fehlt = exakt) */
+  rundung?: Rundung
   quelle: string
   notiz: string
 }
@@ -114,7 +119,16 @@ export interface Ueberschreibung extends Basis {
   begruendung: string
 }
 
-export type Datensatz = Schuljahr | Lerngruppe | Schueler | Kategorie | Leistung | Eintrag | Ueberschreibung
+/** Eigene Notenschlüssel-Vorlage (wird mit synchronisiert) */
+export interface Schluesselvorlage extends Basis {
+  typ: 'schluesselvorlage'
+  name: string
+  skala: Notenskala
+  rundung: Rundung
+  stufen: VorlageStufe[]
+}
+
+export type Datensatz = Schuljahr | Lerngruppe | Schueler | Kategorie | Leistung | Eintrag | Ueberschreibung | Schluesselvorlage
 export type Typ = Datensatz['typ']
 export type Neu<T extends Datensatz> = Omit<T, 'id' | 'geaendert'> & { id?: string }
 

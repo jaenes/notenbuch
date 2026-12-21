@@ -1,5 +1,5 @@
 import { parseNote, leseZahl, type Rechenregeln } from './notenformat'
-import { wertAusPunkten, type Notenschluessel } from './schluessel'
+import { wertAusPunkten, type Notenschluessel, type Rundung } from './schluessel'
 
 export type Rohwert =
   | { art: 'note'; text: string }
@@ -33,10 +33,10 @@ export interface ImportPaket {
 
 export const anzeigename = (e: { vorname: string; nachname: string }) => `${e.vorname} ${e.nachname}`.trim()
 
-export function umrechnen(roh: Rohwert, maxPunkte: number | undefined, s: Notenschluessel, r: Rechenregeln) {
+export function umrechnen(roh: Rohwert, maxPunkte: number | undefined, s: Notenschluessel, r: Rechenregeln, rundung: Rundung = 'exakt') {
   switch (roh.art) {
     case 'note': return parseNote(roh.text, r)
-    case 'punkte': return maxPunkte && maxPunkte > 0 ? wertAusPunkten(s, roh.wert, maxPunkte) : undefined
+    case 'punkte': return maxPunkte && maxPunkte > 0 ? wertAusPunkten(s, roh.wert, maxPunkte, rundung) : undefined
     case 'prozent': return wertAusPunkten(s, roh.wert, 100)
   }
 }
