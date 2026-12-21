@@ -457,3 +457,7 @@ table.liste th, table.liste td { padding: 6px 8px; border-bottom: 1px solid var(
 .hinweis-karte { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: color-mix(in srgb, var(--akzent) 10%, var(--flaeche)); border: 1px solid color-mix(in srgb, var(--akzent) 30%, transparent); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 14px; font-size: 14px; }
 .pw-aendern { display: grid; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--linie); }
 .pw-aendern p { margin: 0; }
+.hj-gewicht { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; color: var(--text2); }
+.hj-gewicht input { width: 64px; text-align: right; }
+.zeile .hj-gewicht input { width: 64px; text-align: right; padding: 6px 8px; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche2); color: var(--text); font-size: 15px; font-weight: 600; }
+.zeile .hj-gewicht input:focus { outline: none; border-color: var(--akzent); box-shadow: 0 0 0 3px var(--akzent-hell); }

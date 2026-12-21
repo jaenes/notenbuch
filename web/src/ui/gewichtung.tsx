@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { store, useDaten } from '../daten/store'
 import { FARBEN, type Kategorie, type Lerngruppe, type Schuljahr } from '../daten/modell'
 import { Gruppe, Schalter, ZahlFeld, Zeile, bestaetigen, useBlatt } from './basis'
@@ -61,13 +62,8 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
         <Schalter label="2. Halbjahr = Jahresnote (beide Halbjahre)" wert={lg.jahresnoteAusBeidenHalbjahren} setze={(b) => setze({ jahresnoteAusBeidenHalbjahren: b })} />
         {lg.jahresnoteAusBeidenHalbjahren && (
           <>
-            <Zeile label="Gewichtung der Halbjahre">
-              <select value={lg.anteilHalbjahr1 ?? 50} onChange={(e) => setze({ anteilHalbjahr1: Number(e.target.value) })}>
-                {[[50, '1. HJ 50 % · 2. HJ 50 %'], [40, '1. HJ 40 % · 2. HJ 60 %'], [100 / 3, '1. HJ 1/3 · 2. HJ 2/3'], [30, '1. HJ 30 % · 2. HJ 70 %'], [25, '1. HJ 25 % · 2. HJ 75 %'], [60, '1. HJ 60 % · 2. HJ 40 %']]
-                  .map(([w, t]) => <option key={String(w)} value={w}>{t}</option>)}
-              </select>
-            </Zeile>
-            <div className="zeile"><span className="sehrklein">Jahresnote = Schnitt 1. HJ × Anteil + Schnitt 2. HJ × Anteil, dann gerundet. Ist die Zeugnisnote im 1. HJ von Hand gesetzt, zählt diese.</span></div>
+            <HalbjahrGewicht wert={lg.anteilHalbjahr1 ?? 50} setze={(w) => setze({ anteilHalbjahr1: w })} />
+            <div className="zeile"><span className="sehrklein">Trag den Anteil eines Halbjahres ein, das andere ergänzt sich auf 100 %. Jahresnote = Schnitt 1. HJ × Anteil + Schnitt 2. HJ × Anteil, dann gerundet. Ist die Zeugnisnote im 1. HJ von Hand gesetzt, zählt diese.</span></div>
           </>
         )}
       </Gruppe>
@@ -150,5 +146,38 @@ function KategorieZeile({ k, summe }: { k: Kategorie; summe: number }) {
         if (bestaetigen(`Kategorie „${k.name}“ löschen? Ihre Leistungen bleiben erhalten, zählen aber erst wieder, wenn du ihnen eine Kategorie gibst.`)) store.loeschen(k.id)
       }}>✕</button>
     </div>
+  )
+}
+
+/** Anteile der Halbjahre frei eingeben (z. B. 49/51); das andere Feld ergänzt sich auf 100 %. */
+function HalbjahrGewicht({ wert, setze }: { wert: number; setze: (w: number) => void }) {
+  const txt = (w: number) => String(Math.round(w * 100) / 100).replace('.', ',')
+  const [t1, setT1] = useState(txt(wert))
+  const [t2, setT2] = useState(txt(100 - wert))
+  const [fokus, setFokus] = useState<1 | 2 | null>(null)
+  useEffect(() => { if (fokus == null) { setT1(txt(wert)); setT2(txt(100 - wert)) } }, [wert, fokus])
+  const lies = (t: string) => { const n = Number(t.replace(',', '.').replace('%', '').trim()); return t.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 100 ? n : undefined }
+  const aendern = (feld: 1 | 2, t: string) => {
+    if (feld === 1) setT1(t); else setT2(t)
+    const n = lies(t)
+    if (n == null) return
+    const w1 = feld === 1 ? n : 100 - n
+    if (feld === 1) setT2(txt(100 - n)); else setT1(txt(100 - n))
+    setze(w1)
+  }
+  const feld = (nr: 1 | 2, t: string) => (
+    <label className="hj-gewicht">
+      <span>{nr}. HJ</span>
+      <input className="feld" inputMode="decimal" value={t} aria-label={`Anteil ${nr}. Halbjahr in Prozent`}
+        style={lies(t) == null ? { borderColor: 'var(--rot)' } : undefined}
+        onFocus={(e) => { setFokus(nr); e.target.select() }} onBlur={() => setFokus(null)}
+        onChange={(e) => aendern(nr, e.target.value)} />
+      <span>%</span>
+    </label>
+  )
+  return (
+    <Zeile label="Gewichtung der Halbjahre">
+      <span style={{ display: 'flex', gap: 14, alignItems: 'center' }}>{feld(1, t1)}{feld(2, t2)}</span>
+    </Zeile>
   )
 }
