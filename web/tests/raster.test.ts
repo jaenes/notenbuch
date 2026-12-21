@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { anteile, ausMethodenbox, rasterAusJson, rasterNote, textZuB64url, uebergabeLesen, uebergabeNote, type RasterDef } from '../src/kern/raster'
+
+const r: RasterDef = {
+  name: 'Test',
+  bereiche: [{ id: 'fach', name: 'Fach', prozent: 75 }, { id: 'methode', name: 'Methode', prozent: 25 }],
+  kriterien: [
+    { id: 'a', titel: 'A', bereich: 'fach', gewicht: 2, stufen: [] },
+    { id: 'b', titel: 'B', bereich: 'fach', gewicht: 1, stufen: [] },
+    { id: 'c', titel: 'C', bereich: 'methode', gewicht: 1, stufen: [] },
+  ],
+}
+
+describe('Raster-Note', () => {
+  it('Anteile wie in der Methodenbox', () => {
+    expect(anteile(r)).toEqual([50, 25, 25])
+  })
+  it('1–6: gewichteter Durchschnitt der Stufen', () => {
+    expect(rasterNote(r, [0, 2, 3], 'note1bis6')).toBe(2.25) // 1·50 + 3·25 + 4·25 = 225 / 100
+  })
+  it('offene Kriterien werden herausgerechnet', () => {
+    expect(rasterNote(r, [1, null, null], 'note1bis6')).toBe(2)
+    expect(rasterNote(r, [null, null, null], 'note1bis6')).toBeUndefined()
+  })
+  it('Notenpunkte: Mitte der Stufe bzw. genaue Punkte, ganze Punkte', () => {
+    expect(rasterNote(r, [0, 0, 0], 'punkte15')).toBe(14)
+    expect(rasterNote(r, [0, 1, 5], 'punkte15', [15, null, null])).toBe(10) // 15·50 + 11·25 + 0 = 1025 → 10,25
+  })
+})
+
+describe('Methodenbox-Raster', () => {
+  it('löst Fachkompetenz-Bausteine auf und ergänzt Quellen', () => {
+    const fach = [{ id: 'f-a', titel: 'Anwendung', stufen: ['1', '2', '3', '4', '5', '6'] }, { id: 'f-quellen', titel: 'Quellen', stufen: [] }]
+    const d = ausMethodenbox({ id: 'podcast', titel: 'Podcast', icon: '🎙️', raster: { gewichte: { fach: 75, methode: 25 }, kriterien: [{ ref: 'f-a', gewicht: 1 }, { bereich: 'methode', titel: 'Technik', gewicht: 1, stufen: ['x'] }] } }, fach)!
+    expect(d.name).toBe('🎙️ Podcast')
+    expect(d.kriterien.map((k) => [k.titel, k.bereich])).toEqual([['Anwendung', 'fach'], ['Technik', 'methode'], ['Quellen', 'fach']])
+    expect(d.kriterien[1].stufen).toEqual(['x', '', '', '', '', ''])
+    expect(anteile(d)).toEqual([37.5, 25, 37.5])
+  })
+})
+
+describe('JSON-Import', () => {
+  it('liest KI-Antwort mit Text drumherum', () => {
+    const e = rasterAusJson('Hier ist dein Raster:\n```json\n{"name":"Präsi","bereiche":[{"id":"fach","name":"Fachkompetenz","prozent":60},{"id":"methode","name":"Methodenkompetenz","prozent":40}],"kriterien":[{"titel":"Inhalt","bereich":"fach","gewicht":2,"stufen":["a","b","c","d","e","f"]},{"titel":"Vortrag","bereich":"Methodenkompetenz","stufen":["a"]}]}\n```\nViel Erfolg!')
+    expect(e.ok).toBe(true)
+    if (!e.ok) return
+    expect(e.raster[0].kriterien[1].bereich).toBe('methode')
+    expect(e.raster[0].kriterien[1].gewicht).toBe(1)
+    expect(e.raster[0].kriterien[1].stufen).toHaveLength(6)
+  })
+  it('Methodenbox-Schreibweise mit gewichte', () => {
+    const e = rasterAusJson('{"titel":"X","gewichte":{"fach":75,"methode":25},"kriterien":[{"titel":"A","bereich":"fach"},{"titel":"B","bereich":"methode"}]}')
+    expect(e.ok && e.raster[0].bereiche.map((b) => b.name)).toEqual(['Fachkompetenz', 'Methodenkompetenz'])
+  })
+  it('verständliche Fehler', () => {
+    expect(rasterAusJson('kein json')).toEqual({ ok: false, fehler: 'Kein JSON gefunden.' })
+    const e = rasterAusJson('{"name":"X","bereiche":[{"id":"a","prozent":50}],"kriterien":[{"titel":"A","bereich":"a"}]}')
+    expect(e.ok ? '' : e.fehler).toContain('50 % statt 100 %')
+  })
+})
+
+describe('Übergabe aus der Methodenbox', () => {
+  const daten = {
+    v: 1, quelle: 'methodenbox', methode: 'Podcast', gruppe: '11b', skala: 'note',
+    raster: { name: 'Podcast', bereiche: r.bereiche, kriterien: r.kriterien.map((k) => ({ ...k, stufen: ['', '', '', '', '', ''] })) },
+    personen: [{ name: 'Anna Bauer', wahl: [0, 2, 3], note: 2.5 }, { name: 'Ben Celik', wahl: [1, 1, 9] }, { name: '' }],
+  }
+  const u = uebergabeLesen(textZuB64url(JSON.stringify(daten)))!
+  it('liest Personen, verwirft ungültige Stufen und leere Namen', () => {
+    expect(u.personen.map((p) => p.name)).toEqual(['Anna Bauer', 'Ben Celik'])
+    expect(u.personen[1].wahl).toEqual([1, 1, null])
+  })
+  it('nimmt die Note der Methodenbox (Kolloquium), sonst aus den Stufen', () => {
+    expect(uebergabeNote(u, u.personen[0], 'note1bis6')).toBe(2.5)
+    expect(uebergabeNote(u, u.personen[1], 'note1bis6')).toBe(2)
+    expect(uebergabeNote(u, u.personen[0], 'punkte15')).toBe(10) // andere Skala → neu gerechnet: 14·50 + 8·25 + 5·25 = 1025 → 10,25 → 10
+  })
+  it('kaputter Link → null', () => {
+    expect(uebergabeLesen('%%%')).toBeNull()
+  })
+})

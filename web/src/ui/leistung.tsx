@@ -7,7 +7,9 @@ import { RUNDUNG_NAME, sortiert, standardSchluessel, type Notenschluessel, type 
 import { alsVorlagenStufen, ausVorlage, passendeVorlage } from '../kern/vorlagen'
 import { SchluesselTabelle, VorlagenAuswahl } from './notenschluessel'
 import { heuteISO } from '../kern/notenschluss'
-import { eintragSetzen } from './eintrag'
+import { EintragBlatt, eintragSetzen } from './eintrag'
+import { RasterAnsicht, RasterBlatt } from './raster'
+import type { RasterDef } from '../kern/raster'
 import { StatusMarke } from './statusmarke'
 import { statusKurz, zaehlt, type Eintragsstatus } from '../kern/rechner'
 import { SpiegelTabelle } from './notenspiegel'
@@ -67,8 +69,11 @@ export function LeistungDetail({ id }: { id: string }) {
         {l.geplant && <Zeile><button className="link" onClick={() => store.aendern(l, { geplant: false })}>Als geschrieben markieren</button></Zeile>}
       </Gruppe>
       {!l.geplant && <SpiegelTabelle werte={q.eintraegeVon(l.id).filter((e) => zaehlt(e.status)).map((e) => q.wirksamerWert(e, l, lg)).filter((w): w is number => w != null)} regeln={regeln} />}
-      <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : 'Noten erfassen'}
-        unter={l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'
+      {l.art === 'raster' && l.raster && (
+        <details className="raster-info"><summary>Raster: <strong>{l.raster.name}</strong> · {l.raster.kriterien.length} Kriterien</summary><RasterAnsicht r={l.raster} /></details>
+      )}
+      <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : l.art === 'raster' ? 'Bewerten' : 'Noten erfassen'}
+        unter={l.art === 'raster' ? 'Schüler antippen und die Stufen je Kriterium anklicken. Fehlen (entschuldigt, NF6/NF00, NF) stellst du dort oben ein.' : l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'
           : 'Eingabe wie „2+“, „2-“, „2,3“, „1-2“ bzw. Notenpunkte. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'}>
         {q.schueler(lg.id).map((s) => <ErfassungsZeile key={s.id} l={l} lg={lg} s={s} />)}
       </Gruppe>
@@ -98,6 +103,7 @@ const KUERZEL: Record<string, Eintragsstatus> = {
 
 function ErfassungsZeile({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schueler }) {
   const q = useDaten()
+  const { oeffnen } = useBlatt()
   const regeln = q.regeln(lg)
   const e = q.eintrag(l.id, s.id)
   const nf6 = statusKurz('unentschuldigt', regeln.skala).toLowerCase()
@@ -116,6 +122,19 @@ function ErfassungsZeile({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schuele
     else if (code) eintragSetzen(l.id, s.id, { status: code, nachtermin: undefined })
     else if (l.art === 'punkte') eintragSetzen(l.id, s.id, { status: 'gewertet', punkte: leseZahl(t), ...nt })
     else eintragSetzen(l.id, s.id, { status: 'gewertet', wert: parseNote(t, regeln), ...nt })
+  }
+  if (l.art === 'raster') {
+    const n = e?.rasterWahl?.filter((w) => w != null).length ?? 0
+    return (
+      <div className="zeile klickbar" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>
+        <Avatar s={s} groesse={28} />
+        <div className="label">{s.vorname} {s.nachname}
+          {n > 0 && l.raster && n < l.raster.kriterien.length && <div className="sehrklein">{n} von {l.raster.kriterien.length} Kriterien</div>}</div>
+        {e && <StatusMarke e={e} regeln={regeln} />}
+        {e?.status === 'gewertet' && <Note wert={q.wirksamerWert(e, l, lg)} regeln={regeln} markiert={e.ueberschreibung != null} />}
+        <span className="link">{e?.status === 'gewertet' && e.wert != null ? 'Ändern' : 'Bewerten'} ›</span>
+      </div>
+    )
   }
   return (
     <div className="zeile">
@@ -142,7 +161,7 @@ function ErfassungsZeile({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schuele
 
 export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { lg: Lerngruppe; hj: 1 | 2; leistung?: Leistung; geplant?: boolean }) {
   const q = useDaten()
-  const { schliessen } = useBlatt()
+  const { schliessen, oeffnen } = useBlatt()
   const regeln = q.regeln(lg)
   const kats = q.kategorien(lg.id)
   const [titel, setTitel] = useState(leistung?.titel ?? '')
@@ -157,13 +176,16 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { 
   const [schluessel, setSchluessel] = useState<Notenschluessel>(leistung?.schluessel ?? lg.standardSchluessel ?? standardSchluessel(regeln))
   const [rundung, setRundung] = useState<Rundung>(leistung ? q.rundung(leistung, lg) : lg.standardRundung ?? 'exakt')
   const [alsStandard, setAlsStandard] = useState(false)
+  const [raster, setRaster] = useState<RasterDef | undefined>(leistung?.raster)
+  const rasterGesperrt = !!leistung?.raster && q.eintraegeVon(leistung.id).some((e) => e.rasterWahl?.some((w) => w != null))
+  const rasterListe = q.rastervorlagen()
   const [schluesselOffen, setSchluesselOffen] = useState(false)
-  const gueltig = titel.trim() && kategorieId && gewicht != null && gewicht >= 0 && (art === 'note' || (maxPunkte ?? 0) > 0)
+  const gueltig = titel.trim() && kategorieId && gewicht != null && gewicht >= 0 && (art === 'note' || (art === 'raster' ? !!raster : (maxPunkte ?? 0) > 0))
 
   const sichern = () => {
     const daten = {
       titel: titel.trim(), datum, halbjahr, kategorieId, art, maxPunkte: art === 'punkte' ? maxPunkte ?? 0 : 0,
-      gewicht: gewicht ?? 1, geplant, notiz, schluessel: art === 'punkte' ? schluessel : undefined, rundung: art === 'punkte' ? rundung : undefined,
+      gewicht: gewicht ?? 1, geplant, notiz, schluessel: art === 'punkte' ? schluessel : undefined, rundung: art === 'punkte' ? rundung : undefined, raster: art === 'raster' ? raster : undefined,
     }
     if (leistung) store.aendern(leistung, daten)
     else store.anlegen<Leistung>({ typ: 'leistung', lerngruppeId: lg.id, quelle: '', ...daten })
@@ -186,9 +208,21 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { 
         </Zeile>
         <Schalter label="Noch nicht geschrieben (geplant)" wert={geplant} setze={setGeplant} />
       </Gruppe>
-      <Gruppe unter={art === 'punkte' ? 'Du trägst je Schüler die erreichten Punkte ein, die Note ergibt sich aus dem Notenschlüssel.'
+      <Gruppe unter={art === 'raster' ? 'Du klickst je Schüler die Stufen der Kriterien an, die Note ergibt sich aus dem gewichteten Raster.' : art === 'punkte' ? 'Du trägst je Schüler die erreichten Punkte ein, die Note ergibt sich aus dem Notenschlüssel.'
         : 'Gewicht 2 zählt doppelt so viel wie Gewicht 1 in derselben Kategorie; 0,5 halb so viel. Beliebige Werte möglich.'}>
-        <div style={{ padding: 10 }}><Segment breit werte={[['note', 'Note'], ['punkte', 'Punkte']]} wert={art} setze={setArt} /></div>
+        <div style={{ padding: 10 }}><Segment breit werte={[['note', 'Note'], ['punkte', 'Punkte'], ['raster', 'Raster']]} wert={art} setze={setArt} /></div>
+        {art === 'raster' && (
+          <Zeile label="Bewertungsraster">
+            <select value={raster ? rasterListe.find((v) => v.name === raster.name)?.id ?? '_' : ''} disabled={rasterGesperrt}
+              onChange={(e) => { const v = rasterListe.find((x) => x.id === e.target.value); if (v) { setRaster({ name: v.name, quelle: v.quelle, methodeId: v.methodeId, bereiche: v.bereiche, kriterien: v.kriterien }); if (!titel.trim()) setTitel(v.name.replace(/^\p{Extended_Pictographic}\s*/u, '')) } }}>
+              {!raster && <option value="">bitte wählen …</option>}
+              {raster && !rasterListe.some((v) => v.name === raster.name) && <option value="_">{raster.name}</option>}
+              {rasterListe.map((v) => <option key={v.id} value={v.id}>{v.name}{v.quelle ? ` (${v.quelle})` : ''}</option>)}
+            </select>
+          </Zeile>
+        )}
+        {art === 'raster' && rasterGesperrt && <div className="zeile"><span className="sehrklein">Es gibt schon Bewertungen – das Raster lässt sich nicht mehr wechseln.</span></div>}
+        {art === 'raster' && !rasterListe.length && <div className="zeile"><button className="link" onClick={() => oeffnen(<RasterBlatt />)}>Raster anlegen oder aus der Methodenbox laden …</button></div>}
         {art === 'punkte' && <Zeile label="Gesamtpunkte"><ZahlFeld wert={maxPunkte} setze={setMaxPunkte} platzhalter="z. B. 48" /></Zeile>}
         <Zeile label="Gewicht in der Kategorie"><ZahlFeld wert={gewicht} setze={setGewicht} platzhalter="1" /></Zeile>
       </Gruppe>

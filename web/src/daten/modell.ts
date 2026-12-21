@@ -1,6 +1,7 @@
 import type { Notenskala } from '../kern/notenformat'
 import type { Notenschluessel, Rundung } from '../kern/schluessel'
 import type { VorlageStufe } from '../kern/vorlagen'
+import type { RasterDef, RasterWahl } from '../kern/raster'
 import type { Eintragsstatus } from '../kern/rechner'
 import type { Ferien } from '../kern/schultage'
 
@@ -76,7 +77,7 @@ export interface Kategorie extends Basis {
   sortierung: number
 }
 
-export type Leistungsart = 'note' | 'punkte'
+export type Leistungsart = 'note' | 'punkte' | 'raster'
 
 export interface Leistung extends Basis {
   typ: 'leistung'
@@ -92,6 +93,8 @@ export interface Leistung extends Basis {
   schluessel?: Notenschluessel
   /** Rundung der Punktgrenzen (fehlt = exakt) */
   rundung?: Rundung
+  /** Bewertungsraster (Kopie zum Zeitpunkt des Anlegens – spätere Änderungen an der Vorlage ändern alte Noten nicht) */
+  raster?: RasterDef
   quelle: string
   notiz: string
 }
@@ -106,6 +109,10 @@ export interface Eintrag extends Basis {
   ueberschreibung?: number
   /** Note stammt aus einem Nachtermin (vorher entschuldigt gefehlt) */
   nachtermin?: boolean
+  /** Raster: gewählte Stufe je Kriterium (0 = Sehr gut … 5 = Ungenügend) */
+  rasterWahl?: RasterWahl
+  /** Raster bei Notenpunkten: genaue Punkte je Kriterium (sonst Mitte der Stufe) */
+  rasterPunkte?: (number | null)[]
   kommentar: string
 }
 
@@ -128,7 +135,12 @@ export interface Schluesselvorlage extends Basis {
   stufen: VorlageStufe[]
 }
 
-export type Datensatz = Schuljahr | Lerngruppe | Schueler | Kategorie | Leistung | Eintrag | Ueberschreibung | Schluesselvorlage
+/** Eigenes oder aus der Methodenbox geladenes Bewertungsraster (wird synchronisiert) */
+export interface Rastervorlage extends Basis, RasterDef {
+  typ: 'rastervorlage'
+}
+
+export type Datensatz = Schuljahr | Lerngruppe | Schueler | Kategorie | Leistung | Eintrag | Ueberschreibung | Schluesselvorlage | Rastervorlage
 export type Typ = Datensatz['typ']
 export type Neu<T extends Datensatz> = Omit<T, 'id' | 'geaendert'> & { id?: string }
 

@@ -1,12 +1,14 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { registerSW } from 'virtual:pwa-register'
+import { updateStarten } from './ui/update'
+import { uebernahmeAusAdresse } from './ui/uebernahme'
 import './stil.css'
 import { App } from './App'
 import { store } from './daten/store'
 import { verbindungStarten } from './daten/verbindung'
 
-registerSW({ immediate: true })
+uebernahmeAusAdresse()
+updateStarten()
 
 // Browser bitten, die Daten nicht automatisch zu löschen (wichtig auf iPhone/iPad).
 void navigator.storage?.persist?.()

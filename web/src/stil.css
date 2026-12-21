@@ -255,3 +255,49 @@ button.kopfzelle:hover, .kopf-link:hover { text-decoration: underline; text-deco
 .schluessel td.klein { color: var(--text2); }
 .schluessel td.von-hand, .schluessel td.von-hand input { color: var(--akzent); font-weight: 600; }
 input.feld.ungueltig { color: var(--rot); }
+
+/* Updates */
+.update-karte { position: fixed; right: 16px; bottom: 16px; z-index: 60; max-width: 340px; background: var(--flaeche); border: 1px solid var(--linie);
+  border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.18); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.update-karte span { color: var(--text2); }
+.update-karte div { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+@media (max-width: 600px) { .update-karte { left: 16px; right: 16px; max-width: none; bottom: calc(16px + env(safe-area-inset-bottom)); } }
+.version-zeile { margin-top: auto; padding: 18px 16px 14px; font-size: 12px; color: var(--text2); display: flex; flex-direction: column; gap: 3px; }
+.version-zeile .link { font-size: 12px; }
+.neuigkeiten h4 { margin: 12px 0 4px; font-size: 14px; }
+.neuigkeiten ul { margin: 0; padding-left: 18px; }
+.neuigkeiten li { margin: 4px 0; font-size: 14px; }
+.neuigkeiten .neu-punkte li { font-size: 13px; color: var(--text2); margin: 2px 0; }
+.neu-tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; margin-right: 6px;
+  background: color-mix(in srgb, var(--akzent) 15%, transparent); color: var(--akzent); }
+.neu-tag.fix { background: color-mix(in srgb, var(--rot) 15%, transparent); color: var(--rot); }
+
+/* Bewertungsraster */
+.stufe-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; border-radius: 6px; font-size: 12px; font-weight: 700; margin-right: 8px; flex: none; }
+.s1 { --st: #CDE5C6; --st-t: #24502A; } .s2 { --st: #E1E8BE; --st-t: #45501F; } .s3 { --st: #F7E7A8; --st-t: #5B4A0C; }
+.s4 { --st: #F5CC9B; --st-t: #6A3D0B; } .s5 { --st: #EDA898; --st-t: #6B2216; } .s6 { --st: #E8899A; --st-t: #661425; }
+.stufe-chip { background: var(--st); color: var(--st-t); }
+.raster-k-edit { border-bottom: 1px solid var(--linie); padding-bottom: 4px; }
+.raster-k-edit textarea { flex: 1; font-size: 13px; }
+.raster-k { border-bottom: 1px solid var(--linie); padding: 8px 14px; }
+.raster-k summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 15px; }
+.raster-k ol { list-style: none; padding: 6px 0 0; margin: 0; font-size: 13px; }
+.raster-k li { display: flex; align-items: flex-start; padding: 3px 0; }
+.raster-info { margin: 0 0 14px; padding: 10px 14px; background: var(--flaeche); border-radius: 12px; font-size: 14px; }
+.raster-info summary { cursor: pointer; }
+.raster-bewertung { padding: 4px 0; }
+.rb-zeile { padding: 10px 14px; border-bottom: 1px solid var(--linie); }
+.rb-kopf { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; cursor: pointer; margin-bottom: 6px; font-weight: 500; }
+.rb-stufen { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.rb-stufe { border: 1px solid var(--linie); background: var(--flaeche2); border-radius: 8px; padding: 8px 0; font-weight: 600; font-size: 14px; cursor: pointer; color: var(--text); }
+.rb-stufe.an { background: var(--st); color: var(--st-t); border-color: var(--st-t); box-shadow: inset 0 0 0 1px var(--st-t); }
+.rb-punkte { display: flex; gap: 4px; margin-top: 6px; }
+.rb-p { border: 1px solid var(--linie); background: var(--flaeche); border-radius: 6px; padding: 3px 10px; font-size: 13px; cursor: pointer; color: var(--text); }
+.rb-p.an { border-color: var(--akzent); color: var(--akzent); font-weight: 700; }
+.rb-text { font-size: 13px; color: var(--text2); margin: 6px 0 0; padding-left: 18px; }
+div.rb-text { padding-left: 0; }
+.rb-ergebnis { padding: 12px 14px; font-size: 15px; }
+
+.prompt-vorschau { padding: 0 14px 10px; font-size: 13px; }
+.prompt-vorschau summary { cursor: pointer; color: var(--akzent); }
+.prompt-vorschau pre { white-space: pre-wrap; font-size: 12px; background: var(--flaeche2); padding: 10px; border-radius: 8px; max-height: 300px; overflow: auto; }

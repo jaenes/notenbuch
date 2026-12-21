@@ -1,0 +1,245 @@
+import { useState } from 'react'
+import { store, useDaten } from '../daten/store'
+import type { Rastervorlage } from '../daten/modell'
+import { Blatt, Gruppe, ZahlFeld, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
+import { zahlText, dezimal, type Notenskala } from '../kern/notenformat'
+import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, STUFEN, anteile, leeresRaster, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
+import { METHODENBOX_URL, methodenboxRasterUebernehmen } from '../daten/methodenbox'
+
+const ohneBasis = (v: Rastervorlage): RasterDef => ({ name: v.name, quelle: v.quelle, methodeId: v.methodeId, bereiche: v.bereiche, kriterien: v.kriterien })
+
+// ---------- Verwaltung ----------
+
+export function RasterBlatt() {
+  const q = useDaten()
+  const { oeffnen, schliessen } = useBlatt()
+  const [laedt, setLaedt] = useState(false)
+  const alle = q.rastervorlagen()
+  const eigene = alle.filter((v) => v.quelle !== 'Methodenbox')
+  const mb = alle.filter((v) => v.quelle === 'Methodenbox')
+  const zeile = (v: Rastervorlage) => (
+    <div key={v.id} className="zeile klickbar" onClick={() => oeffnen(<RasterEditor vorlage={v} />)}>
+      <div className="label"><strong>{v.name}</strong>
+        <div className="sehrklein">{v.kriterien.length} Kriterien · {v.bereiche.map((b) => `${b.name} ${zahlText(b.prozent)} %`).join(' · ')}</div></div>
+      <span className="klein">›</span>
+    </div>
+  )
+  const laden = async () => {
+    setLaedt(true)
+    try {
+      const [neu, akt] = await methodenboxRasterUebernehmen()
+      zeigeHinweis(neu || akt ? `Methodenbox: ${neu} neu, ${akt} aktualisiert` : 'Die Raster der Methodenbox sind aktuell.')
+    } catch (e) { zeigeHinweis(`Laden hat nicht geklappt – bist du online? ${(e as Error).message}`) }
+    setLaedt(false)
+  }
+  return (
+    <Blatt titel="Bewertungsraster" rechts={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
+      <Gruppe titel="Eigene" unter="Eigene Raster werden mit deinen Geräten synchronisiert. Benutzen kannst du sie bei jeder Leistung (Art „Raster“).">
+        {eigene.map(zeile)}
+        <div className="zeile"><button className="link" onClick={() => oeffnen(<RasterEditor neu />)}>＋ Neues Raster</button></div>
+        <div className="zeile"><button className="link" onClick={() => oeffnen(<RasterImportBlatt />)}>⤓ Aus JSON importieren (z. B. mit KI erstellt) …</button></div>
+      </Gruppe>
+      <Gruppe titel="Aus der Methodenbox" unter={<>Lädt die veröffentlichten Raster der <a href={METHODENBOX_URL} target="_blank" rel="noreferrer">HeLP-Methodenbox</a>. In der Methodenbox angepasste Raster und fertige Bewertungen schickst du dort mit „Ins Notenbuch übernehmen“.</>}>
+        {mb.map(zeile)}
+        <div className="zeile"><button className="link" disabled={laedt} onClick={laden}>{laedt ? 'Lädt …' : mb.length ? '↻ Aus der Methodenbox aktualisieren' : '⤓ Raster aus der Methodenbox laden'}</button></div>
+      </Gruppe>
+    </Blatt>
+  )
+}
+
+// ---------- Editor ----------
+
+let zaehler = 0
+const neueKid = () => `k${Date.now().toString(36)}${zaehler++}`
+
+export function RasterEditor({ vorlage, neu, kopieVon }: { vorlage?: Rastervorlage; neu?: boolean; kopieVon?: RasterDef }) {
+  const { schliessen, oeffnen } = useBlatt()
+  const mb = vorlage?.quelle === 'Methodenbox'
+  const [r, setR] = useState<RasterDef>(() => kopieVon ? { ...structuredClone(kopieVon), quelle: undefined, methodeId: undefined } : vorlage ? structuredClone(ohneBasis(vorlage)) : leeresRaster())
+  const [offen, setOffen] = useState<number | null>(neu ? 0 : null)
+  const summe = r.bereiche.reduce((s, b) => s + (b.prozent || 0), 0)
+  const ok = !mb && r.name.trim() && r.kriterien.length > 0 && r.kriterien.every((k) => k.titel.trim()) && Math.abs(summe - 100) < 0.01
+  const a = anteile(r)
+  const setzeK = (i: number, x: Partial<RasterKriterium>) => setR({ ...r, kriterien: r.kriterien.map((k, j) => (j === i ? { ...k, ...x } : k)) })
+
+  const sichern = () => {
+    const daten = { ...r, name: r.name.trim() }
+    if (vorlage && !kopieVon) store.aendern(vorlage, daten)
+    else store.anlegen<Rastervorlage>({ typ: 'rastervorlage', ...daten })
+    schliessen()
+  }
+
+  if (mb) return (
+    <Blatt titel={r.name} links={<button className="knopf flach" onClick={schliessen}>Zurück</button>}>
+      <Gruppe unter="Raster aus der Methodenbox werden beim Aktualisieren überschrieben. Zum Anpassen kopieren.">
+        <div className="zeile"><button className="knopf primaer" onClick={() => { schliessen(); oeffnen(<RasterEditor kopieVon={{ ...r, name: `${r.name} (angepasst)` }} />) }}>Als eigenes Raster kopieren</button></div>
+      </Gruppe>
+      <RasterAnsicht r={r} />
+    </Blatt>
+  )
+
+  return (
+    <Blatt titel={vorlage && !kopieVon ? 'Raster bearbeiten' : 'Neues Raster'} links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
+      rechts={<button className="knopf flach" disabled={!ok} onClick={sichern}>Sichern</button>}>
+      <Gruppe>
+        <Zeile><input className="links" autoFocus={neu} value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} placeholder="Name, z. B. Präsentation Wirtschaft" /></Zeile>
+      </Gruppe>
+      <Gruppe titel="Bereiche" unter={Math.abs(summe - 100) < 0.01 ? 'Anteil der Bereiche an der Gesamtnote.' : <span style={{ color: 'var(--rot)' }}>Die Bereiche ergeben zusammen {zahlText(summe)} % – es müssen 100 % sein.</span>}>
+        {r.bereiche.map((b, i) => (
+          <div key={b.id} className="zeile">
+            <input className="feld" style={{ flex: 1 }} value={b.name} onChange={(e) => setR({ ...r, bereiche: r.bereiche.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+            <ZahlFeld wert={b.prozent} setze={(p) => setR({ ...r, bereiche: r.bereiche.map((x, j) => (j === i ? { ...x, prozent: p ?? 0 } : x)) })} />
+            <span className="klein">%</span>
+            <button className="symbol" style={{ color: 'var(--rot)' }} aria-label="Bereich entfernen" disabled={r.bereiche.length < 2 || r.kriterien.some((k) => k.bereich === b.id)}
+              title={r.kriterien.some((k) => k.bereich === b.id) ? 'Erst die Kriterien dieses Bereichs entfernen' : undefined}
+              onClick={() => setR({ ...r, bereiche: r.bereiche.filter((_, j) => j !== i) })}>✕</button>
+          </div>
+        ))}
+        <div className="zeile"><button className="link" onClick={() => setR({ ...r, bereiche: [...r.bereiche, { id: `b${Date.now().toString(36)}`, name: 'Neuer Bereich', prozent: 0 }] })}>＋ Bereich</button></div>
+      </Gruppe>
+      <Gruppe titel="Kriterien" unter="Das Gewicht gilt innerhalb des Bereichs (2 zählt doppelt). Die Beschreibungen der Stufen sind optional – sie erscheinen beim Bewerten.">
+        {r.kriterien.map((k, i) => (
+          <div key={k.id} className="raster-k-edit">
+            <div className="zeile">
+              <input className="feld" style={{ flex: 1 }} value={k.titel} placeholder="Kriterium, z. B. Fachliche Richtigkeit" onChange={(e) => setzeK(i, { titel: e.target.value })} />
+              <span className="sehrklein" title="Anteil an der Gesamtnote">{dezimal(a[i] || 0, 1)} %</span>
+            </div>
+            <div className="zeile">
+              <select value={k.bereich} onChange={(e) => setzeK(i, { bereich: e.target.value })}>
+                {r.bereiche.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <span className="klein" style={{ flex: 1, textAlign: 'right' }}>Gewicht</span>
+              <ZahlFeld wert={k.gewicht} setze={(g) => setzeK(i, { gewicht: g ?? 0 })} />
+              <button className="link sehrklein" onClick={() => setOffen(offen === i ? null : i)}>{offen === i ? 'Stufen zu' : 'Stufen'}</button>
+              <button className="symbol" aria-label="Nach oben" disabled={i === 0} onClick={() => { const ks = [...r.kriterien];[ks[i - 1], ks[i]] = [ks[i], ks[i - 1]]; setR({ ...r, kriterien: ks }) }}>↑</button>
+              <button className="symbol" style={{ color: 'var(--rot)' }} aria-label="Kriterium entfernen" onClick={() => setR({ ...r, kriterien: r.kriterien.filter((_, j) => j !== i) })}>✕</button>
+            </div>
+            {offen === i && STUFEN.map((st, j) => (
+              <div key={j} className="zeile">
+                <span className={`stufe-chip s${j + 1}`}>{st.nr}</span>
+                <textarea rows={1} value={k.stufen[j] ?? ''} placeholder={st.name} onChange={(e) => setzeK(i, { stufen: k.stufen.map((x, m) => (m === j ? e.target.value : x)) })} />
+              </div>
+            ))}
+          </div>
+        ))}
+        <div className="zeile"><button className="link" onClick={() => { setR({ ...r, kriterien: [...r.kriterien, { id: neueKid(), titel: '', bereich: r.bereiche[r.bereiche.length - 1].id, gewicht: 1, stufen: ['', '', '', '', '', ''] }] }); setOffen(r.kriterien.length) }}>＋ Kriterium</button></div>
+      </Gruppe>
+      {vorlage && !kopieVon && (
+        <Gruppe>
+          <Zeile><button className="link" onClick={async () => {
+            try { await navigator.clipboard.writeText(rasterAlsJson(r)); zeigeHinweis('Raster als JSON kopiert') } catch { zeigeHinweis('Kopieren nicht möglich') }
+          }}>Als JSON kopieren (zum Weitergeben)</button></Zeile>
+          <Zeile><button className="link" style={{ color: 'var(--rot)' }} onClick={() => {
+            if (bestaetigen(`Raster „${vorlage.name}“ löschen? Leistungen, die es benutzen, behalten ihre Kopie.`)) { store.loeschen(vorlage.id); schliessen() }
+          }}>Raster löschen</button></Zeile>
+        </Gruppe>
+      )}
+    </Blatt>
+  )
+}
+
+/** Nur lesen: Kriterien mit Anteil und Stufentexten */
+export function RasterAnsicht({ r }: { r: RasterDef }) {
+  const a = anteile(r)
+  return (
+    <>
+      {r.bereiche.map((b) => (
+        <Gruppe key={b.id} titel={`${b.name} · ${zahlText(b.prozent)} %`}>
+          {r.kriterien.map((k, i) => k.bereich !== b.id ? null : (
+            <details key={k.id} className="raster-k">
+              <summary><span>{k.titel}</span><span className="sehrklein">{dezimal(a[i], 1)} %</span></summary>
+              <ol>{k.stufen.map((t, j) => <li key={j}><span className={`stufe-chip s${j + 1}`}>{j + 1}</span>{t || <span className="sehrklein">{STUFEN[j].name}</span>}</li>)}</ol>
+            </details>
+          ))}
+        </Gruppe>
+      ))}
+    </>
+  )
+}
+
+// ---------- Bewerten ----------
+
+/** Kriterien anklicken; ein zweiter Klick auf dieselbe Stufe nimmt die Wahl zurück. */
+export function RasterBewertung({ r, wahl, punkte, skala, setze }: {
+  r: RasterDef; wahl: RasterWahl; punkte: (number | null)[]; skala: Notenskala
+  setze: (wahl: RasterWahl, punkte: (number | null)[]) => void
+}) {
+  const a = anteile(r)
+  const [text, setText] = useState<number | null>(null)
+  return (
+    <div className="raster-bewertung">
+      {r.kriterien.map((k, i) => (
+        <div key={k.id} className="rb-zeile">
+          <div className="rb-kopf" onClick={() => setText(text === i ? null : i)}>
+            <span>{k.titel}</span>
+            <span className="sehrklein">{r.bereiche.find((b) => b.id === k.bereich)?.name} · {dezimal(a[i], 1)} %</span>
+          </div>
+          <div className="rb-stufen">
+            {STUFEN.map((st, j) => (
+              <button key={j} className={`rb-stufe s${j + 1}` + (wahl[i] === j ? ' an' : '')} title={k.stufen[j] || st.name}
+                onClick={() => {
+                  const w = [...wahl]; const p = [...punkte]
+                  w[i] = wahl[i] === j ? null : j; p[i] = null
+                  setze(w, p)
+                }}>
+                {skala === 'punkte15' ? (st.punkte[0] ? `${st.punkte[0]}–${st.punkte[1]}` : '0') : st.nr}
+              </button>
+            ))}
+          </div>
+          {skala === 'punkte15' && wahl[i] != null && wahl[i]! < 5 && (
+            <div className="rb-punkte">
+              {Array.from({ length: STUFEN[wahl[i]!].punkte[0] - STUFEN[wahl[i]!].punkte[1] + 1 }, (_, m) => STUFEN[wahl[i]!].punkte[0] - m).map((p) => (
+                <button key={p} className={'rb-p' + ((punkte[i] ?? punkteMitte(wahl[i]!)) === p ? ' an' : '')} onClick={() => { const pp = [...punkte]; pp[i] = p; setze(wahl, pp) }}>{p}</button>
+              ))}
+            </div>
+          )}
+          {text === i ? <ol className="rb-text">{k.stufen.map((t, j) => <li key={j} value={j + 1}>{t || STUFEN[j].name}</li>)}</ol>
+            : wahl[i] != null && k.stufen[wahl[i]!] ? <div className="rb-text">{k.stufen[wahl[i]!]}</div> : null}
+        </div>
+      ))}
+      <div className="rb-ergebnis">
+        Ergebnis: <strong>{(() => { const n = rasterNote(r, wahl, skala, punkte); return n == null ? '–' : skala === 'punkte15' ? `${n} Punkte` : dezimal(n, 2) })()}</strong>
+        {wahl.filter((w) => w != null).length < r.kriterien.length && <span className="sehrklein"> · {r.kriterien.length - wahl.filter((w) => w != null).length} Kriterien noch offen (werden herausgerechnet)</span>}
+      </div>
+    </div>
+  )
+}
+
+// ---------- Import ----------
+
+export function RasterImportBlatt() {
+  const { schliessen } = useBlatt()
+  const [text, setText] = useState('')
+  const erg = text.trim() ? rasterAusJson(text) : null
+  const kopieren = async () => {
+    try { await navigator.clipboard.writeText(RASTER_PROMPT); zeigeHinweis('Prompt kopiert – Thema eintragen und in die KI einfügen') }
+    catch { zeigeHinweis('Kopieren nicht möglich – bitte den Text unten markieren') }
+  }
+  const datei = async (ev: React.ChangeEvent<HTMLInputElement>) => { const f = ev.target.files?.[0]; if (f) setText(await f.text()) }
+  const importieren = () => {
+    if (!erg?.ok) return
+    for (const r of erg.raster) store.anlegen<Rastervorlage>({ typ: 'rastervorlage', ...r })
+    zeigeHinweis(erg.raster.length === 1 ? `Raster „${erg.raster[0].name}“ importiert` : `${erg.raster.length} Raster importiert`)
+    schliessen()
+  }
+  return (
+    <Blatt titel="Raster importieren" links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
+      rechts={<button className="knopf flach" disabled={!erg?.ok} onClick={importieren}>Importieren</button>}>
+      <Gruppe titel="1. Prompt für die KI" unter="Prompt kopieren, in eckigen Klammern Thema und Wünsche eintragen und in eine KI einfügen (z. B. Claude oder das Schul-KI-Tool). Keine Schülerdaten eingeben.">
+        <div className="zeile"><button className="knopf primaer" onClick={kopieren}>Prompt kopieren</button></div>
+        <details className="prompt-vorschau"><summary>Prompt ansehen</summary><pre>{RASTER_PROMPT}</pre></details>
+      </Gruppe>
+      <Gruppe titel="2. Antwort der KI einfügen" unter="Das JSON hier einfügen – Text davor und danach stört nicht. Oder eine .json-Datei wählen (auch mehrere Raster als Liste).">
+        <div className="zeile"><textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder='{ "name": "…", "bereiche": [ … ], "kriterien": [ … ] }' style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12 }} /></div>
+        <div className="zeile"><input type="file" accept=".json,application/json,text/plain" onChange={datei} /></div>
+      </Gruppe>
+      {erg && !erg.ok && <Gruppe><div className="zeile"><span style={{ color: 'var(--rot)' }}>{erg.fehler}</span></div></Gruppe>}
+      {erg?.ok && erg.raster.map((r, i) => (
+        <div key={i}>
+          <Gruppe titel={`Vorschau: ${r.name}`}><div className="zeile"><span className="sehrklein">{r.kriterien.length} Kriterien · {r.bereiche.map((b) => `${b.name} ${zahlText(b.prozent)} %`).join(' · ')}</span></div></Gruppe>
+          <RasterAnsicht r={r} />
+        </div>
+      ))}
+    </Blatt>
+  )
+}

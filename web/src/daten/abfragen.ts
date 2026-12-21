@@ -1,4 +1,4 @@
-import type { Abteilung, Schluesselvorlage, Datensatz, Eintrag, Kategorie, Leistung, Lerngruppe, Schueler, Schuljahr, Ueberschreibung } from './modell'
+import type { Abteilung, Rastervorlage, Schluesselvorlage, Datensatz, Eintrag, Kategorie, Leistung, Lerngruppe, Schueler, Schuljahr, Ueberschreibung } from './modell'
 import type { Rechenregeln } from '../kern/notenformat'
 import { standardSchluessel, wertAusPunkten, type Notenschluessel, type Rundung } from '../kern/schluessel'
 import { FESTE_VORLAGEN, type Vorlage } from '../kern/vorlagen'
@@ -138,10 +138,16 @@ export class Abfragen {
     return [...FESTE_VORLAGEN, ...eigene].filter((v) => !skala || v.skala === skala)
   }
 
+  /** Bewertungsraster: eigene und aus der Methodenbox geladene, alphabetisch (Methodenbox zuletzt) */
+  rastervorlagen(): Rastervorlage[] {
+    return this.typ<Rastervorlage>('rastervorlage').sort((a, b) =>
+      Number(a.quelle === 'Methodenbox') - Number(b.quelle === 'Methodenbox') || a.name.localeCompare(b.name, 'de', { numeric: true }))
+  }
+
   berechneterWert(e: Eintrag, l: Leistung, lg: Lerngruppe): number | undefined {
     if (e.status === 'unentschuldigt') return schlechtesteNote(lg.skala)
     if (e.status !== 'gewertet') return undefined
-    if (l.art === 'note') return e.wert
+    if (l.art === 'note' || l.art === 'raster') return e.wert
     if (e.punkte == null || !(l.maxPunkte > 0)) return undefined
     return wertAusPunkten(this.schluessel(l, lg), e.punkte, l.maxPunkte, this.rundung(l, lg))
   }

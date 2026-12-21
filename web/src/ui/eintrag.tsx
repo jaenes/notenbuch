@@ -4,6 +4,8 @@ import type { Eintrag, Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Avatar, Blatt, Gruppe, Note, NotenFeld, Schalter, Schnellwahl, Segment, ZahlFeld, Zeile, useBlatt } from './basis'
 import { dezimal, zahlText } from '../kern/notenformat'
 import { statusKurz, type Eintragsstatus } from '../kern/rechner'
+import { rasterNote } from '../kern/raster'
+import { RasterBewertung } from './raster'
 
 /** Legt den Eintrag beim ersten Ändern an und entfernt ihn wieder, wenn er komplett leer wird. */
 export function eintragSetzen(leistungId: string, schuelerId: string, aenderung: Partial<Eintrag>) {
@@ -19,7 +21,7 @@ export function eintragSetzen(leistungId: string, schuelerId: string, aenderung:
     neu.status = 'fehlt'
     neu.nachtermin = undefined
   }
-  const leer = neu.status === 'gewertet' && neu.wert == null && neu.punkte == null && neu.ueberschreibung == null && !neu.kommentar
+  const leer = neu.status === 'gewertet' && neu.wert == null && neu.punkte == null && neu.ueberschreibung == null && !neu.kommentar && !neu.rasterWahl?.some((w) => w != null)
   if (alt && leer) store.loeschen(alt.id)
   else if (alt) store.aendern(alt, aenderung)
   else if (!leer) {
@@ -87,7 +89,7 @@ export function EintragEditor({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Sc
       {status === 'fehlt' && (
         <Gruppe titel="Nachtermin">
           {!ntModus && <div className="zeile"><button className="knopf primaer" onClick={() => setNtModus(true)}>
-            {l.art === 'punkte' ? 'Punkte' : 'Note'} aus dem Nachtermin eintragen</button></div>}
+            {l.art === 'punkte' ? 'Punkte' : l.art === 'raster' ? 'Bewertung' : 'Note'} aus dem Nachtermin eintragen</button></div>}
           <div className="zeile"><button className="link" onClick={() => setze({ status: 'nichtGewertet' })}>Nachtermin nicht möglich → NF (nicht feststellbar)</button></div>
         </Gruppe>
       )}
@@ -96,7 +98,12 @@ export function EintragEditor({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Sc
           <Schalter label="Note aus dem Nachtermin" wert setze={(an) => !an && setze({ nachtermin: undefined })} />
         </Gruppe>
       )}
-      {zeigeNote && (l.art === 'note' ? (
+      {zeigeNote && l.art === 'raster' && l.raster ? (
+        <Gruppe titel={status === 'fehlt' ? 'Bewertung aus dem Nachtermin' : `Raster: ${l.raster.name}`}>
+          <RasterBewertung r={l.raster} wahl={e?.rasterWahl ?? []} punkte={e?.rasterPunkte ?? []} skala={regeln.skala}
+            setze={(wahl, punkte) => setzeNote({ rasterWahl: wahl, rasterPunkte: regeln.skala === 'punkte15' ? punkte : undefined, wert: rasterNote(l.raster!, wahl, regeln.skala, punkte) })} />
+        </Gruppe>
+      ) : zeigeNote && (l.art === 'note' ? (
         <Gruppe titel={status === 'fehlt' ? 'Note aus dem Nachtermin' : 'Note'}>
           <Schnellwahl regeln={regeln} gewaehlt={e?.wert} waehle={(w) => setzeNote({ wert: e?.wert != null && Math.abs(e.wert - w) < 1e-6 ? undefined : w })} />
           <Zeile label="Freie Eingabe"><NotenFeld regeln={regeln} wert={e?.wert} setze={(w) => setzeNote({ wert: w })} platzhalter={regeln.skala === 'note1bis6' ? 'z. B. 2,3' : '0–15'} /></Zeile>

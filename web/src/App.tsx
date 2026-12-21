@@ -9,6 +9,9 @@ import { LerngruppeSeite } from './ui/lerngruppe'
 import { SchuljahrFormular, LerngruppeFormular } from './ui/formulare'
 import { SyncSeite } from './ui/syncseite'
 import { VorlagenBlatt } from './ui/notenschluessel'
+import { UpdateKarte, VersionZeile } from './ui/update'
+import { RasterBlatt } from './ui/raster'
+import { UebernahmeWaechter } from './ui/uebernahme'
 import { beispieldatenAnlegen } from './daten/beispiel'
 
 // Mini-Router über den Hash (funktioniert auf GitHub Pages ohne Server-Konfiguration)
@@ -42,6 +45,8 @@ export function App() {
     <BlattStapel>
       <Inhalt />
       <Toast />
+      <UpdateKarte />
+      <UebernahmeWaechter />
     </BlattStapel>
   )
 }
@@ -151,6 +156,11 @@ function Seitenleiste({ route }: { route: Route }) {
           ⚖︎ Notenschlüssel
         </button>
       )}
+      {schuljahre.length > 0 && (
+        <button className="sl-eintrag link" style={{ color: 'var(--text2)' }} onClick={() => oeffnen(<RasterBlatt />)}>
+          ▦ Bewertungsraster
+        </button>
+      )}
       {schuljahre.length === 0 && (
         <div className="leer" style={{ padding: '30px 16px' }}>
           <p>Noch kein Schuljahr angelegt.</p>
@@ -158,6 +168,7 @@ function Seitenleiste({ route }: { route: Route }) {
           <p><button className="knopf" onClick={() => geheZu({ seite: 'lg', id: beispieldatenAnlegen() })}>Beispieldaten ausprobieren</button></p>
         </div>
       )}
+      <VersionZeile />
     </nav>
   )
 }

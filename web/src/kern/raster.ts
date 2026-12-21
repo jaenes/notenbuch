@@ -1,0 +1,244 @@
+// Bewertungsraster – gleiches Modell wie die HeLP-Methodenbox:
+// immer 6 Stufen (Sehr gut … Ungenügend), Bereiche mit Prozentanteil (z. B. Fach 75 %, Methode 25 %),
+// Kriterien mit relativem Gewicht innerhalb ihres Bereichs.
+// Note = gewichteter Durchschnitt der gewählten Stufen (1–6) bzw. der MSS-Punkte.
+
+import type { Notenskala } from './notenformat'
+
+export const STUFEN = [
+  { nr: 1, name: 'Sehr gut', kurz: 'sg', punkte: [15, 13] },
+  { nr: 2, name: 'Gut', kurz: 'g', punkte: [12, 10] },
+  { nr: 3, name: 'Befriedigend', kurz: 'bf', punkte: [9, 7] },
+  { nr: 4, name: 'Ausreichend', kurz: 'ausr', punkte: [6, 4] },
+  { nr: 5, name: 'Mangelhaft', kurz: 'mg', punkte: [3, 1] },
+  { nr: 6, name: 'Ungenügend', kurz: 'ug', punkte: [0, 0] },
+] as const
+
+export interface RasterBereich { id: string; name: string; prozent: number }
+export interface RasterKriterium {
+  id: string
+  titel: string
+  bereich: string
+  /** relatives Gewicht innerhalb des Bereichs */
+  gewicht: number
+  /** 6 Beschreibungen, Sehr gut … Ungenügend (dürfen leer sein) */
+  stufen: string[]
+}
+export interface RasterDef {
+  name: string
+  /** z. B. „Methodenbox“ */
+  quelle?: string
+  methodeId?: string
+  bereiche: RasterBereich[]
+  kriterien: RasterKriterium[]
+}
+
+/** Auswahl je Kriterium: Index der Stufe (0 = Sehr gut … 5 = Ungenügend) oder null; bei MSS optional genaue Punkte */
+export type RasterWahl = (number | null)[]
+
+/** Mittlerer Punktwert einer Stufe (wie in der Methodenbox: 14, 11, 8, 5, 2, 0) */
+export const punkteMitte = (stufe: number) => { const p = STUFEN[stufe].punkte; return p[0] ? p[1] + 1 : 0 }
+
+/** Anteil jedes Kriteriums an der Gesamtnote in Prozent */
+export function anteile(r: RasterDef): number[] {
+  const summe = (b: string) => r.kriterien.filter((k) => k.bereich === b).reduce((s, k) => s + (Number(k.gewicht) || 0), 0) || 1
+  const pz = (b: string) => r.bereiche.find((x) => x.id === b)?.prozent ?? 0
+  return r.kriterien.map((k) => (pz(k.bereich) * (Number(k.gewicht) || 0)) / summe(k.bereich))
+}
+
+/**
+ * Note aus dem Raster. Nicht bewertete Kriterien werden herausgerechnet (wie in der Methodenbox).
+ * 1–6: Dezimalnote (2 Stellen); Notenpunkte: ganze Punkte.
+ */
+export function rasterNote(r: RasterDef, wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[] = []): number | undefined {
+  const a = anteile(r)
+  const idx = r.kriterien.map((_, i) => i).filter((i) => wahl[i] != null && a[i] > 0)
+  if (!idx.length) return undefined
+  const g = idx.reduce((s, i) => s + a[i], 0)
+  const wert = (i: number) => (skala === 'punkte15' ? punkte[i] ?? punkteMitte(wahl[i]!) : wahl[i]! + 1)
+  const roh = idx.reduce((s, i) => s + wert(i) * a[i], 0) / g
+  return skala === 'punkte15' ? Math.round(roh) : Math.round(roh * 100) / 100
+}
+
+export const vollstaendig = (r: RasterDef, wahl?: RasterWahl) => !!wahl && r.kriterien.every((_, i) => wahl[i] != null)
+
+export function leeresRaster(name = ''): RasterDef {
+  return {
+    name,
+    bereiche: [{ id: 'fach', name: 'Fachkompetenz', prozent: 75 }, { id: 'methode', name: 'Methodenkompetenz', prozent: 25 }],
+    kriterien: [{ id: 'k1', titel: '', bereich: 'fach', gewicht: 1, stufen: ['', '', '', '', '', ''] }],
+  }
+}
+
+// ---------- Methodenbox ----------
+
+/** Rohdaten aus der Methodenbox (js/daten.js: window.METHODEN, window.FACH_STANDARD) */
+export interface MbKriterium { ref?: string; bereich?: string; titel?: string; gewicht?: number; stufen?: unknown[] }
+export interface MbMethode { id: string; titel: string; icon?: string; raster: null | { gewichte: Record<string, number>; kriterien: MbKriterium[]; quellenAus?: boolean } }
+export interface MbFach { id: string; titel: string; stufen: unknown[] }
+
+const BEREICH_NAME: Record<string, string> = { fach: 'Fachkompetenz', methode: 'Methodenkompetenz' }
+const text = (x: unknown) => (typeof x === 'string' ? x : x && typeof x === 'object' && 'text' in x ? String((x as { text: unknown }).text) : '')
+
+/** Methodenbox-Raster in das Notenbuch-Format übersetzen (Fachkompetenz-Bausteine aufgelöst, Quellen ergänzt wie dort) */
+export function ausMethodenbox(m: MbMethode, fach: MbFach[]): RasterDef | null {
+  if (!m.raster?.kriterien?.length) return null
+  const F = new Map(fach.map((f) => [f.id, f]))
+  const roh = [...m.raster.kriterien]
+  if (!m.raster.quellenAus && !roh.some((k) => k.ref === 'f-quellen') && F.has('f-quellen')) roh.push({ ref: 'f-quellen', gewicht: 1 })
+  const kriterien: RasterKriterium[] = roh.map((k, i) => {
+    const f = k.ref ? F.get(k.ref) : undefined
+    const stufen = (k.stufen ?? f?.stufen ?? []).map(text)
+    return {
+      id: k.ref ?? `k${i + 1}`,
+      titel: String(k.titel || f?.titel || `Kriterium ${i + 1}`),
+      bereich: k.ref ? 'fach' : String(k.bereich || 'methode'),
+      gewicht: Number(k.gewicht) || 1,
+      stufen: Array.from({ length: 6 }, (_, j) => stufen[j] ?? ''),
+    }
+  })
+  const bereichIds = [...new Set([...Object.keys(m.raster.gewichte), ...kriterien.map((k) => k.bereich)])]
+  return {
+    name: `${m.icon ? m.icon + ' ' : ''}${m.titel}`,
+    quelle: 'Methodenbox',
+    methodeId: m.id,
+    bereiche: bereichIds.map((id) => ({ id, name: BEREICH_NAME[id] ?? id, prozent: Number(m.raster!.gewichte[id]) || 0 })),
+    kriterien,
+  }
+}
+
+// ---------- JSON-Import (z. B. aus einer KI) ----------
+
+/** Prompt zum Kopieren: erzeugt ein Raster im Notenbuch-JSON-Format */
+export const RASTER_PROMPT = `Erstelle ein Bewertungsraster für die Berufsbildende Schule als JSON – nur das JSON, ohne Erklärungen.
+
+Thema / Handlungsprodukt: [HIER EINTRAGEN, z. B. „Präsentation zum Thema Kaufvertrag, Klasse 11, Wirtschaft“]
+Besondere Wünsche: [optional, z. B. „Fachkompetenz 60 %, Methodenkompetenz 40 %“, „Kriterium Zeitmanagement aufnehmen“]
+
+Regeln:
+- Genau 6 Stufen je Kriterium, in dieser Reihenfolge: sehr gut, gut, befriedigend, ausreichend, mangelhaft, ungenügend.
+- Jede Stufe ist eine kurze, beobachtbare Beschreibung (ein Satz), klar von den Nachbarstufen abgegrenzt.
+- Bereiche mit Prozentanteil an der Gesamtnote; die Prozente der Bereiche ergeben zusammen 100.
+- „gewicht“ ist das relative Gewicht des Kriteriums innerhalb seines Bereichs (1 = normal, 2 = doppelt).
+- 3 bis 8 Kriterien insgesamt.
+
+Format (genau so):
+{
+  "name": "Präsentation Kaufvertrag",
+  "bereiche": [
+    { "id": "fach", "name": "Fachkompetenz", "prozent": 70 },
+    { "id": "methode", "name": "Methodenkompetenz", "prozent": 30 }
+  ],
+  "kriterien": [
+    {
+      "titel": "Fachliche Richtigkeit",
+      "bereich": "fach",
+      "gewicht": 2,
+      "stufen": ["…", "…", "…", "…", "…", "…"]
+    }
+  ]
+}`
+
+export type RasterImport = { ok: true; raster: RasterDef[] } | { ok: false; fehler: string }
+
+/**
+ * Liest ein oder mehrere Raster aus JSON. Großzügig: akzeptiert auch Text mit ```json-Block drumherum,
+ * „titel“ statt „name“, „gewichte: {fach: 75, methode: 25}“ statt „bereiche“ und Stufen als Objekte mit „text“.
+ */
+export function rasterAusJson(eingabe: string): RasterImport {
+  const t = eingabe.trim()
+  const start = Math.min(...['{', '['].map((z) => t.indexOf(z)).filter((i) => i >= 0))
+  const ende = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'))
+  if (!Number.isFinite(start) || ende < start) return { ok: false, fehler: 'Kein JSON gefunden.' }
+  let d: unknown
+  try { d = JSON.parse(t.slice(start, ende + 1)) } catch (e) { return { ok: false, fehler: `Das JSON ist fehlerhaft: ${(e as Error).message}` } }
+  const liste = Array.isArray(d) ? d : (d as { raster?: unknown[] })?.raster && Array.isArray((d as { raster: unknown[] }).raster) ? (d as { raster: unknown[] }).raster : [d]
+  const raster: RasterDef[] = []
+  for (const [n, roh] of liste.entries()) {
+    const x = roh as Record<string, unknown>
+    const wo = liste.length > 1 ? `Raster ${n + 1}: ` : ''
+    if (!x || typeof x !== 'object') return { ok: false, fehler: `${wo}kein Objekt.` }
+    const name = String(x.name ?? x.titel ?? '').trim()
+    if (!name) return { ok: false, fehler: `${wo}„name“ fehlt.` }
+    let bereiche: RasterBereich[]
+    if (Array.isArray(x.bereiche)) {
+      bereiche = (x.bereiche as Record<string, unknown>[]).map((b, i) => ({ id: String(b.id ?? b.name ?? `b${i + 1}`), name: String(b.name ?? b.id ?? `Bereich ${i + 1}`), prozent: Number(b.prozent ?? b.anteil) || 0 }))
+    } else if (x.gewichte && typeof x.gewichte === 'object') {
+      bereiche = Object.entries(x.gewichte as Record<string, number>).map(([id, p]) => ({ id, name: BEREICH_NAME[id] ?? id, prozent: Number(p) || 0 }))
+    } else bereiche = [{ id: 'gesamt', name: 'Gesamt', prozent: 100 }]
+    if (!Array.isArray(x.kriterien) || !x.kriterien.length) return { ok: false, fehler: `${wo}„kriterien“ fehlen.` }
+    const kriterien: RasterKriterium[] = []
+    for (const [i, kr] of (x.kriterien as Record<string, unknown>[]).entries()) {
+      const titel = String(kr.titel ?? kr.name ?? '').trim()
+      if (!titel) return { ok: false, fehler: `${wo}Kriterium ${i + 1} hat keinen Titel.` }
+      const stufen = (Array.isArray(kr.stufen) ? kr.stufen : []).map(text)
+      if (stufen.length > 6) return { ok: false, fehler: `${wo}„${titel}“ hat ${stufen.length} Stufen – es dürfen höchstens 6 sein.` }
+      let bereich = String(kr.bereich ?? bereiche[0].id)
+      const passt = bereiche.find((b) => b.id === bereich || b.name.toLowerCase() === bereich.toLowerCase())
+      if (passt) bereich = passt.id
+      else bereiche.push({ id: bereich, name: BEREICH_NAME[bereich] ?? bereich, prozent: 0 })
+      kriterien.push({ id: `k${i + 1}`, titel, bereich, gewicht: Number(kr.gewicht) > 0 ? Number(kr.gewicht) : 1, stufen: Array.from({ length: 6 }, (_, j) => stufen[j] ?? '') })
+    }
+    const summe = bereiche.reduce((s, b) => s + b.prozent, 0)
+    if (Math.abs(summe - 100) > 0.01) return { ok: false, fehler: `${wo}Die Bereiche ergeben ${summe} % statt 100 %.` }
+    raster.push({ name, bereiche: bereiche.filter((b) => kriterien.some((k) => k.bereich === b.id) || b.prozent > 0), kriterien })
+  }
+  return { ok: true, raster }
+}
+
+/** Raster als JSON (zum Weitergeben an Kolleg:innen) */
+export const rasterAlsJson = (r: RasterDef) => JSON.stringify({ name: r.name, bereiche: r.bereiche, kriterien: r.kriterien.map(({ titel, bereich, gewicht, stufen }) => ({ titel, bereich, gewicht, stufen })) }, null, 2)
+
+// ---------- Übergabe aus der Methodenbox: #/uebernahme/<base64url-JSON> ----------
+// { v: 1, quelle: 'methodenbox', methode, titel?, gruppe?, datum?, skala: 'note' | 'mss',
+//   raster: { name, bereiche, kriterien }, personen: [{ name, wahl: [0–5 | null], punkte?: [n | null], note? }] }
+// Namen und Noten stehen nur im Link-Anker (geht an keinen Server) und werden sofort aus der Adresse entfernt.
+
+export interface UebergabePerson { name: string; wahl: RasterWahl; punkte: (number | null)[]; note?: number }
+export interface Uebergabe {
+  methode: string; titel: string; gruppe: string; datum?: string
+  skala: Notenskala; raster: RasterDef; personen: UebergabePerson[]
+}
+
+export function b64urlZuText(b64: string): string {
+  const t = b64.replace(/-/g, '+').replace(/_/g, '/')
+  return new TextDecoder().decode(Uint8Array.from(atob(t + '==='.slice((t.length + 3) % 4)), (c) => c.charCodeAt(0)))
+}
+export function textZuB64url(text: string): string {
+  let bin = ''
+  new TextEncoder().encode(text).forEach((b) => { bin += String.fromCharCode(b) })
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export function uebergabeLesen(b64: string): Uebergabe | null {
+  try {
+    const d = JSON.parse(b64urlZuText(b64)) as Record<string, unknown>
+    const r = rasterAusJson(JSON.stringify(d.raster))
+    if (!r.ok) return null
+    const raster = { ...r.raster[0], quelle: 'Methodenbox', methodeId: typeof d.methodeId === 'string' ? d.methodeId : undefined }
+    const n = raster.kriterien.length
+    const stufe = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 5 ? x : null)
+    const zahl = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
+    const personen = (Array.isArray(d.personen) ? d.personen : []).slice(0, 80).map((p: Record<string, unknown>) => ({
+      name: String(p.name ?? '').trim(),
+      wahl: Array.from({ length: n }, (_, i) => stufe((p.wahl as unknown[])?.[i])),
+      punkte: Array.from({ length: n }, (_, i) => zahl((p.punkte as unknown[])?.[i])),
+      note: zahl(p.note) ?? undefined,
+    })).filter((p) => p.name)
+    if (!personen.length) return null
+    return {
+      methode: String(d.methode ?? raster.name), titel: String(d.titel ?? '').trim(), gruppe: String(d.gruppe ?? '').trim(),
+      datum: typeof d.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.datum) ? d.datum : undefined,
+      skala: d.skala === 'mss' || d.skala === 'punkte15' ? 'punkte15' : 'note1bis6', raster, personen,
+    }
+  } catch { return null }
+}
+
+/** Note für das Notenbuch: die der Methodenbox (mit Kolloquium/Kappung), wenn die Skala passt – sonst aus den Stufen neu gerechnet. */
+export function uebergabeNote(u: Uebergabe, p: UebergabePerson, skala: Notenskala): number | undefined {
+  if (p.note != null && u.skala === skala) {
+    const n = skala === 'punkte15' ? Math.round(p.note) : Math.round(p.note * 100) / 100
+    if (skala === 'punkte15' ? n >= 0 && n <= 15 : n >= 1 && n <= 6) return n
+  }
+  return rasterNote(u.raster, p.wahl, skala, skala === u.skala ? p.punkte : [])
+}
