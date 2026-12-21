@@ -62,15 +62,9 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
       </Gruppe>
 
       <Gruppe titel="Zusatzfunktionen" unter={lg.prozessnoten
-        ? 'Im ＋-Menü gibt es jetzt den Import aus HeLP Desk. Ausschalten blendet ihn wieder aus – vorhandene Prozessnoten bleiben erhalten und zählen weiter.'
-        : 'Prozessnoten aus HeLP Desk sind ausgeschaltet. Einschalten zeigt den Import im ＋-Menü.'}>
-        <Schalter label="Prozessnoten (HeLP Desk)" wert={!!lg.prozessnoten} setze={(an) => {
-          setze({ prozessnoten: an })
-          if (an && !kats.some((k) => /prozess/i.test(k.name)) &&
-            bestaetigen('Kategorie „Prozessnoten“ mit 20 % Anteil anlegen? Das Gewicht kannst du danach oben ändern.')) {
-            store.anlegen<Kategorie>({ typ: 'kategorie', lerngruppeId: lg.id, name: 'Prozessnoten', gewicht: summe > 0 ? summe / 4 : 1, sortierung: kats.length })
-          }
-        }} />
+        ? 'Im ＋-Menü gibt es den Import aus HeLP Desk. Die Noten landen als Leistungen in „Sonstige Leistungen“ (oder einer Kategorie deiner Wahl).'
+        : 'Einschalten zeigt im ＋-Menü den Import aus HeLP Desk.'}>
+        <Schalter label="Import aus HeLP Desk anbieten" wert={!!lg.prozessnoten} setze={(an) => setze({ prozessnoten: an })} />
       </Gruppe>
 
       <Gruppe titel="Notenschlüssel" unter="Gilt für neue Punkte-Leistungen dieser Lerngruppe. Bereits angelegte Leistungen behalten ihren Schlüssel – den kannst du in der Leistung ändern.">

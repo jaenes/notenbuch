@@ -24,7 +24,7 @@ export function beispieldatenAnlegen() {
   const basis = { tendenz: 0.25, rundungsgrenze: 0.5, leereKategorienUmverteilen: true, jahresnoteAusBeidenHalbjahren: false }
   const m = add<Lerngruppe>({ typ: 'lerngruppe', schuljahrId: sj.id, name: '7b', fach: 'Mathematik', farbe: 'blau', skala: 'note1bis6', symbol: '📐', ...basis })
   const ka = add<Kategorie>({ typ: 'kategorie', lerngruppeId: m.id, name: 'Klassenarbeiten', gewicht: 50, sortierung: 0 })
-  const so = add<Kategorie>({ typ: 'kategorie', lerngruppeId: m.id, name: 'Sonstige Noten', gewicht: 50, sortierung: 1 })
+  const so = add<Kategorie>({ typ: 'kategorie', lerngruppeId: m.id, name: 'Sonstige Leistungen', gewicht: 50, sortierung: 1 })
   const namen = [['Anna', 'Bauer'], ['Ben', 'Celik'], ['Clara', 'Diaz'], ['David', 'Engel'], ['Emma', 'Fischer'],
     ['Finn', 'Günther'], ['Greta', 'Hoffmann'], ['Hamza', 'Ibrahim'], ['Ida', 'Jung'], ['Jonas', 'Klein']]
   const schueler = namen.map(([v, n]) => add<Schueler>({ typ: 'schueler', lerngruppeId: m.id, vorname: v, nachname: n, notiz: '' }))
@@ -52,7 +52,7 @@ export function beispieldatenAnlegen() {
 
   const d = add<Lerngruppe>({ typ: 'lerngruppe', schuljahrId: sj.id, name: 'Q1', fach: 'Deutsch LK', farbe: 'lila', skala: 'punkte15', symbol: '📖', ...basis })
   const kl = add<Kategorie>({ typ: 'kategorie', lerngruppeId: d.id, name: 'Klausuren', gewicht: 50, sortierung: 0 })
-  const mu = add<Kategorie>({ typ: 'kategorie', lerngruppeId: d.id, name: 'Mündlich / Sonstige', gewicht: 50, sortierung: 1 })
+  const mu = add<Kategorie>({ typ: 'kategorie', lerngruppeId: d.id, name: 'Sonstige Leistungen', gewicht: 50, sortierung: 1 })
   const q = [['Lea', 'Albrecht'], ['Mats', 'Brandt'], ['Nora', 'Conrad'], ['Ole', 'Dietrich']]
     .map(([v, n]) => add<Schueler>({ typ: 'schueler', lerngruppeId: d.id, vorname: v, nachname: n, notiz: '' }))
   const kla = add<Leistung>({ typ: 'leistung', lerngruppeId: d.id, kategorieId: kl.id, titel: 'Klausur 1', datum: tage(-30), halbjahr: 1, art: 'note', maxPunkte: 0, gewicht: 1, geplant: false, quelle: '', notiz: '' })

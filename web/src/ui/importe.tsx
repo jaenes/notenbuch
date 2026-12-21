@@ -86,8 +86,10 @@ function HelpDeskVorschau({ lg, hj: hjStart, paket }: { lg: Lerngruppe; hj: 1 | 
   const kats = q.kategorien(lg.id)
   const gewuenscht = paket.bewertungen.find((b) => b.kategorie)?.kategorie
   const passend = gewuenscht ? kats.find((k) => normalisiert(k.name) === normalisiert(gewuenscht)) : undefined
-  const [kategorie, setKategorie] = useState(passend?.id ?? (gewuenscht ? NEU : kats[kats.length - 1]?.id ?? NEU))
-  const [neuName, setNeuName] = useState(gewuenscht ?? 'Prozessnoten')
+  // Standardziel: „Sonstige Leistungen“ – keine eigene Prozessnoten-Kategorie
+  const sonstige = kats.find((k) => /sonstig|mündlich/i.test(k.name))
+  const [kategorie, setKategorie] = useState(passend?.id ?? sonstige?.id ?? kats[kats.length - 1]?.id ?? NEU)
+  const [neuName, setNeuName] = useState('Sonstige Leistungen')
   const [hj, setHj] = useState<1 | 2>((paket.bewertungen.find((b) => b.halbjahr)?.halbjahr as 1 | 2) ?? hjStart)
   const [auswahl, setAuswahl] = useState(() => new Set(paket.bewertungen.map((_, i) => i)))
   const [neueSchueler, setNeueSchueler] = useState(false)

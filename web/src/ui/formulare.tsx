@@ -130,9 +130,10 @@ export function namenZerlegen(text: string): [string, string][] {
 }
 
 const VORLAGEN: [string, [string, number][]][] = [
-  ['Klassenarbeiten 50 % · Sonstige 50 %', [['Klassenarbeiten', 50], ['Sonstige Noten', 50]]],
-  ['Klassenarbeiten 60 % · Sonstige 40 %', [['Klassenarbeiten', 60], ['Sonstige Noten', 40]]],
-  ['Schriftlich 50 % · Mündlich 50 %', [['Schriftlich', 50], ['Mündlich', 50]]],
+  ['Klassenarbeiten 50 % · Sonstige Leistungen 50 %', [['Klassenarbeiten', 50], ['Sonstige Leistungen', 50]]],
+  ['Klassenarbeiten 60 % · Sonstige Leistungen 40 %', [['Klassenarbeiten', 60], ['Sonstige Leistungen', 40]]],
+  ['Klassenarbeiten 40 % · Sonstige Leistungen 60 %', [['Klassenarbeiten', 40], ['Sonstige Leistungen', 60]]],
+  ['Klassenarbeiten 1/3 · Sonstige Leistungen 2/3', [['Klassenarbeiten', 1], ['Sonstige Leistungen', 2]]],
   ['Nur eine Kategorie (jede Note einzeln gewichten)', [['Noten', 100]]],
 ]
 
@@ -152,13 +153,7 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
   const [schluesselId, setSchluesselId] = useState('')
   const schluesselListe = q.vorlagen(skala)
   const sym = symbolGewaehlt ? symbol : symbolVorschlag(fach)
-  /** Kategorien der Vorlage, bei Prozessnoten ergänzt um 20 % „Prozessnoten“ */
-  const kategorien = (): [string, number][] => {
-    const v = VORLAGEN[vorlage][1]
-    if (!prozess) return v
-    const summe = v.reduce((s, [, g]) => s + g, 0)
-    return [...v, ['Prozessnoten', summe / 4]]
-  }
+  const kategorien = (): [string, number][] => VORLAGEN[vorlage][1]
   const anlegen = () => {
     const lg: Lerngruppe = {
       typ: 'lerngruppe', id: neueId(), geaendert: 0, schuljahrId: schuljahr.id, name: name.trim(), fach: fach.trim(), farbe, skala,
@@ -217,7 +212,7 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
             {VORLAGEN.map(([n], i) => <option key={i} value={i}>{n}</option>)}
           </select>
         </Zeile>
-        <Schalter label="Prozessnoten (HeLP Desk)" wert={prozess} setze={setProzess} />
+        <Schalter label="Import aus HeLP Desk anbieten" wert={prozess} setze={setProzess} />
         <div className="zeile"><span className="sehrklein">Kategorien: {(() => {
           const k = kategorien(); const s = k.reduce((a, [, g]) => a + g, 0)
           return k.map(([n, g]) => `${n} ${Math.round((g / s) * 100)} %`).join(' · ')
