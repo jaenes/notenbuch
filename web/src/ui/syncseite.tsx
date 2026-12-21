@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Gruppe, Zeile, bestaetigen, zeigeHinweis } from './basis'
 import { geheZu } from '../App'
-import { abmelden, anmelden, bestaetigungErneutSenden, entsperren, fehlerText, holeSync, profilVorhanden, useVerbindung } from '../daten/verbindung'
+import { abmelden, anmelden, bestaetigungErneutSenden, entsperren, fehlerText, holeSync, linkMeldungGelesen, neuesKontoPasswort, passwortVergessen, profilVorhanden, useVerbindung } from '../daten/verbindung'
 import { supabaseKonfig, supabaseKonfigSpeichern } from '../daten/supabase'
 import { store } from '../daten/store'
 import { entschluesseln, neuesSalz, schluesselAus, verschluesseln } from '../daten/krypto'
@@ -17,7 +17,13 @@ export function SyncSeite({ zurueck }: { zurueck: boolean }) {
       </div>
       <div className="inhalt">
         <div className="seite">
-          {!v.konfiguriert ? <Einrichten /> : !v.email ? <Anmelden /> : !v.entsperrt ? <Entsperren email={v.email} /> : <Status />}
+          {v.linkMeldung && (
+            <div className="hinweis-karte">
+              <span>{v.linkMeldung}</span>
+              <button className="link" onClick={linkMeldungGelesen}>OK</button>
+            </div>
+          )}
+          {!v.konfiguriert ? <Einrichten /> : v.email && v.wiederherstellen ? <NeuesKontoPasswort email={v.email} /> : !v.email ? <Anmelden /> : !v.entsperrt ? <Entsperren email={v.email} /> : <Status />}
           <Sicherung />
           <Gruppe titel="Datenschutz" unter="Deine Noten werden auf diesem Gerät mit deinem Notenbuch-Passwort verschlüsselt (AES-256), bevor sie zum Server gehen. Supabase (Server in Frankfurt) sieht nur unlesbare Daten. Ohne dieses Passwort kann niemand – auch du nicht – die Daten wiederherstellen.">
             <Zeile label="Gespeichert auf diesem Gerät"><span className="klein">{store.alle().length} Datensätze</span></Zeile>
@@ -64,6 +70,32 @@ function Anmelden() {
       <Zeile>
         <button className="knopf primaer" disabled={laeuft || !email || pw.length < 6} onClick={() => los(false)}>Anmelden</button>
         <button className="knopf" disabled={laeuft || !email || pw.length < 6} onClick={() => los(true)}>Konto anlegen</button>
+      </Zeile>
+      <Zeile>
+        <button className="link" disabled={laeuft} onClick={async () => {
+          if (!/.+@.+\..+/.test(email.trim())) { setFehler('Bitte oben zuerst deine E-Mail-Adresse eintragen.'); return }
+          setLaeuft(true); setFehler(await passwortVergessen(email.trim())); setLaeuft(false)
+        }}>Konto-Passwort vergessen?</button>
+      </Zeile>
+    </Gruppe>
+  )
+}
+
+function NeuesKontoPasswort({ email }: { email: string }) {
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+  return (
+    <Gruppe titel="Neues Konto-Passwort festlegen" unter={`Für ${email}. Das ist nur das Passwort zum Anmelden – dein Notenbuch-Passwort (für die Verschlüsselung) bleibt unverändert, deine Noten bleiben erhalten.`}>
+      <Zeile><input className="links" type="password" autoComplete="new-password" name="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Neues Konto-Passwort (mind. 6 Zeichen)" /></Zeile>
+      <Zeile><input className="links" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="Wiederholen" /></Zeile>
+      {fehler && <div className="hinweis" style={{ color: 'var(--rot)' }}>{fehler}</div>}
+      <Zeile>
+        <button className="knopf primaer" disabled={laeuft || pw.length < 6 || pw !== pw2} onClick={async () => {
+          setLaeuft(true); setFehler(await neuesKontoPasswort(pw)); setLaeuft(false)
+        }}>Speichern</button>
+        {pw2 && pw2 !== pw && <span className="klein ungueltig">stimmt nicht überein</span>}
       </Zeile>
     </Gruppe>
   )

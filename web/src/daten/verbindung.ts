@@ -8,13 +8,21 @@ import { supabase, SupabaseBackend } from './supabase'
 let sync: Sync | null = null
 let status: SyncStatus = { art: 'aus' }
 let angemeldetAls: string | null = null
+let wiederherstellen = false
+let linkMeldung: string | null = null
 const hoerer = new Set<() => void>()
 const melden = () => hoerer.forEach((h) => h())
 
-export interface Verbindung { status: SyncStatus; email: string | null; entsperrt: boolean; konfiguriert: boolean }
-let schnappschuss: Verbindung = { status, email: null, entsperrt: false, konfiguriert: false }
+export interface Verbindung {
+  status: SyncStatus; email: string | null; entsperrt: boolean; konfiguriert: boolean
+  /** über „Passwort vergessen“-Link gekommen: neues Konto-Passwort festlegen */
+  wiederherstellen: boolean
+  /** Meldung zu einem Link aus einer Supabase-Mail (bestätigt, abgelaufen …) */
+  linkMeldung: string | null
+}
+let schnappschuss: Verbindung = { status, email: null, entsperrt: false, konfiguriert: false, wiederherstellen: false, linkMeldung: null }
 function neuerSchnappschuss() {
-  schnappschuss = { status, email: angemeldetAls, entsperrt: !!sync?.entsperrt, konfiguriert: !!supabase() }
+  schnappschuss = { status, email: angemeldetAls, entsperrt: !!sync?.entsperrt, konfiguriert: !!supabase(), wiederherstellen, linkMeldung }
   melden()
 }
 
@@ -33,12 +41,73 @@ export function holeSync(): Sync | null {
   return sync
 }
 
+// ---------- Links aus Supabase-Mails (Bestätigung, Passwort vergessen) ----------
+// Sie kommen als #access_token=…&type=recovery bzw. #error=… zurück und würden sonst
+// mit dem Hash-Router kollidieren. Deshalb beim Start auslesen und Adresse aufräumen.
+const LINK_SPEICHER = 'notenbuch.authLink'
+
+export function authLinkAusAdresse() {
+  const h = location.hash.replace(/^#\/?/, '')
+  if (!/(^|&)(access_token|error_code|error)=/.test(h)) return
+  const p = new URLSearchParams(h)
+  const link = {
+    access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), type: p.get('type'),
+    error: p.get('error_code') || p.get('error'), beschreibung: p.get('error_description'),
+  }
+  try { sessionStorage.setItem(LINK_SPEICHER, JSON.stringify(link)) } catch { /* privat */ }
+  history.replaceState(null, '', location.pathname + location.search + '#/sync')
+}
+
+async function authLinkVerarbeiten(sb: NonNullable<ReturnType<typeof supabase>>) {
+  let roh: string | null = null
+  try { roh = sessionStorage.getItem(LINK_SPEICHER); sessionStorage.removeItem(LINK_SPEICHER) } catch { /* privat */ }
+  if (!roh) return
+  const l = JSON.parse(roh) as { access_token: string | null; refresh_token: string | null; type: string | null; error: string | null; beschreibung: string | null }
+  if (l.error) {
+    linkMeldung = /expired|otp_expired/i.test(l.error + (l.beschreibung ?? ''))
+      ? 'Der Link aus der Mail ist abgelaufen oder wurde schon benutzt. Bitte einen neuen anfordern.'
+      : `Der Link aus der Mail hat nicht funktioniert (${l.beschreibung ?? l.error}).`
+    return
+  }
+  if (!l.access_token || !l.refresh_token) return
+  const { error } = await sb.auth.setSession({ access_token: l.access_token, refresh_token: l.refresh_token })
+  if (error) { linkMeldung = fehlerText(error.message); return }
+  if (l.type === 'recovery') wiederherstellen = true
+  else if (l.type === 'signup' || l.type === 'email') linkMeldung = 'E-Mail-Adresse bestätigt – du bist angemeldet.'
+}
+
+export async function passwortVergessen(email: string): Promise<string> {
+  const sb = supabase()
+  if (!sb) return 'Supabase ist noch nicht eingerichtet.'
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })
+  return error ? fehlerText(error.message)
+    : 'Falls es zu dieser E-Mail ein Konto gibt, ist jetzt eine Mail unterwegs (auch im Spam-Ordner nachsehen). Den Link darin am besten auf diesem Gerät öffnen – dann kannst du hier ein neues Konto-Passwort festlegen.'
+}
+
+export async function neuesKontoPasswort(passwort: string): Promise<string | null> {
+  const sb = supabase()
+  if (!sb) return 'Supabase ist noch nicht eingerichtet.'
+  const { error } = await sb.auth.updateUser({ password: passwort })
+  if (error) return /different from the old/i.test(error.message) ? 'Das neue Passwort muss sich vom alten unterscheiden.' : fehlerText(error.message)
+  wiederherstellen = false
+  linkMeldung = 'Neues Konto-Passwort gespeichert.'
+  neuerSchnappschuss()
+  return null
+}
+
+export function linkMeldungGelesen() { linkMeldung = null; neuerSchnappschuss() }
+
 export async function verbindungStarten() {
   const sb = supabase()
   if (!sb) { neuerSchnappschuss(); return }
+  await authLinkVerarbeiten(sb)
   const { data } = await sb.auth.getSession()
   angemeldetAls = data.session?.user.email ?? null
-  sb.auth.onAuthStateChange((_e, session) => { angemeldetAls = session?.user.email ?? null; neuerSchnappschuss() })
+  sb.auth.onAuthStateChange((e, session) => {
+    angemeldetAls = session?.user.email ?? null
+    if (e === 'PASSWORD_RECOVERY') wiederherstellen = true
+    neuerSchnappschuss()
+  })
   const s = holeSync()!
   if (angemeldetAls && (await s.gemerktenSchluesselLaden())) void s.jetzt()
   neuerSchnappschuss()
@@ -96,6 +165,7 @@ export async function abmelden(lokaleDatenLoeschen: boolean) {
   await sync?.sperren()
   await supabase()?.auth.signOut()
   angemeldetAls = null
+  wiederherstellen = false
   if (lokaleDatenLoeschen) await store.lokalLoeschen()
   neuerSchnappschuss()
 }

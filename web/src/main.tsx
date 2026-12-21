@@ -5,8 +5,9 @@ import { uebernahmeAusAdresse } from './ui/uebernahme'
 import './stil.css'
 import { App } from './App'
 import { store } from './daten/store'
-import { verbindungStarten } from './daten/verbindung'
+import { authLinkAusAdresse, verbindungStarten } from './daten/verbindung'
 
+authLinkAusAdresse()
 uebernahmeAusAdresse()
 updateStarten()
 
