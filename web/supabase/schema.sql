@@ -24,7 +24,7 @@ create index if not exists notenbuch_daten_zeit on public.notenbuch_daten (user_
 
 -- Neuere Änderung gewinnt: ein älterer Stand überschreibt nie einen neueren.
 create or replace function public.notenbuch_neuer_gewinnt() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'UPDATE' and new.geaendert < old.geaendert then
     return null; -- Update verwerfen
@@ -48,3 +48,9 @@ create policy "eigenes Profil" on public.notenbuch_profil
 drop policy if exists "eigene Daten" on public.notenbuch_daten;
 create policy "eigene Daten" on public.notenbuch_daten
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Zugriff über die Data API nur für angemeldete Nutzer (nötig, wenn neue Tabellen
+-- nicht automatisch freigegeben werden). Anonyme Aufrufe bekommen keinen Zugriff.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.notenbuch_profil, public.notenbuch_daten to authenticated;
+revoke all on public.notenbuch_profil, public.notenbuch_daten from anon;
