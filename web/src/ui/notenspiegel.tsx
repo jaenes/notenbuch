@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { useDaten } from '../daten/store'
 import type { Leistung, Lerngruppe } from '../daten/modell'
-import { Blatt, Gruppe, useBlatt } from './basis'
+import { Blatt, Gruppe, useBlatt, zeigeHinweis } from './basis'
+import { bildKopieren, spiegelBild } from './spiegelbild'
 import { dezimal, zahlText, type Rechenregeln } from '../kern/notenformat'
 import { notenspiegel } from '../kern/notenspiegel'
 import { kurzDatum } from '../kern/notenschluss'
@@ -68,7 +69,16 @@ export function SpiegelBlatt({ titel, untertitel, werte, regeln, zusatz, aktione
     <Blatt titel={titel} rechts={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
       {untertitel && <p className="klein" style={{ margin: '0 4px 12px' }}>{untertitel}</p>}
       <SpiegelTabelle werte={werte} regeln={regeln} zusatz={zusatz} />
-      {aktionen && <Gruppe>{aktionen}</Gruppe>}
+      <Gruppe>
+        <div className="zeile">
+          <button className="knopf primaer" disabled={werte.length === 0} onClick={() => {
+            void bildKopieren(spiegelBild(titel, untertitel, werte, regeln), `Notenspiegel ${titel}`)
+              .then((r) => zeigeHinweis(r === 'kopiert' ? 'Notenspiegel als Bild kopiert – einfach einfügen (⌘V / Strg+V).' : 'Kopieren geht hier nicht – das Bild wurde heruntergeladen.'))
+              .catch(() => zeigeHinweis('Bild konnte nicht kopiert werden.'))
+          }}>📋 Als Bild kopieren</button>
+        </div>
+        {aktionen}
+      </Gruppe>
     </Blatt>
   )
 }
