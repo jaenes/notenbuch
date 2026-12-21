@@ -165,9 +165,40 @@ function Status() {
           await abmelden(loeschen)
         }}>Abmelden</button>
       </Zeile>
-      <Zeile><span className="klein">Konto-Passwort ändern: abmelden und „Konto-Passwort vergessen?“ nutzen.</span></Zeile>
+      <KontoPasswortAendern />
       <NotenbuchPasswortAendern />
     </Gruppe>
+  )
+}
+
+function KontoPasswortAendern() {
+  const [offen, setOffen] = useState(false)
+  const [pw, setPw] = useState('')
+  const [zeigen, setZeigen] = useState(false)
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+  if (!offen) return <Zeile><button className="link" onClick={() => setOffen(true)}>Konto-Passwort ändern …</button></Zeile>
+  return (
+    <div className="pw-aendern">
+      <b>Neues Konto-Passwort</b>
+      <p className="klein">Das Passwort zum Anmelden auf weiteren Geräten. Noten und Notenbuch-Passwort bleiben unverändert.</p>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <input className="feld" style={{ flex: 1 }} type={zeigen ? 'text' : 'password'} autoComplete="new-password" name="password" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+          value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Neues Konto-Passwort (mind. 6 Zeichen)" />
+        <button type="button" className="link" onClick={() => setZeigen(!zeigen)}>{zeigen ? '🙈 verbergen' : '👁 anzeigen'}</button>
+      </div>
+      {fehler && <div className="hinweis" style={{ color: 'var(--rot)' }}>{fehler}</div>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="knopf primaer" disabled={laeuft || pw.length < 6} onClick={async () => {
+          setLaeuft(true); setFehler(null)
+          const f = await neuesKontoPasswort(pw)
+          setLaeuft(false)
+          if (f) setFehler(f)
+          else { zeigeHinweis('Neues Konto-Passwort gespeichert.'); setOffen(false); setPw('') }
+        }}>Speichern</button>
+        <button className="knopf" disabled={laeuft} onClick={() => { setOffen(false); setPw(''); setFehler(null) }}>Abbrechen</button>
+      </div>
+    </div>
   )
 }
 
