@@ -1,0 +1,125 @@
+import { useEffect, useState } from 'react'
+import { BlattStapel, Toast, useBlatt, useBreit } from './ui/basis'
+import { useDaten } from './daten/store'
+import { useVerbindung } from './daten/verbindung'
+import { FARBEN, type Lerngruppe } from './daten/modell'
+import { GesamtAnstehend } from './ui/anstehend'
+import { LerngruppeSeite } from './ui/lerngruppe'
+import { SchuljahrFormular, LerngruppeFormular } from './ui/formulare'
+import { SyncSeite } from './ui/syncseite'
+import { beispieldatenAnlegen } from './daten/beispiel'
+
+// Mini-Router über den Hash (funktioniert auf GitHub Pages ohne Server-Konfiguration)
+export type Route = { seite: 'start' } | { seite: 'anstehend' } | { seite: 'lg'; id: string } | { seite: 'sync' }
+
+function leseRoute(): Route {
+  const h = location.hash.replace(/^#\/?/, '')
+  const [a, b] = h.split('/')
+  if (a === 'lg' && b) return { seite: 'lg', id: b }
+  if (a === 'anstehend') return { seite: 'anstehend' }
+  if (a === 'sync') return { seite: 'sync' }
+  return { seite: 'start' }
+}
+
+export function geheZu(r: Route) {
+  location.hash = r.seite === 'lg' ? `/lg/${r.id}` : r.seite === 'start' ? '/' : `/${r.seite}`
+}
+
+function useRoute() {
+  const [r, setR] = useState(leseRoute)
+  useEffect(() => {
+    const f = () => setR(leseRoute())
+    window.addEventListener('hashchange', f)
+    return () => window.removeEventListener('hashchange', f)
+  }, [])
+  return r
+}
+
+export function App() {
+  return (
+    <BlattStapel>
+      <Inhalt />
+      <Toast />
+    </BlattStapel>
+  )
+}
+
+function Inhalt() {
+  const route = useRoute()
+  const breit = useBreit()
+  const zeigeLeiste = breit || route.seite === 'start'
+  const zeigeHaupt = breit || route.seite !== 'start'
+  return (
+    <div className={'app' + (breit ? '' : ' schmal')}>
+      {zeigeLeiste && <Seitenleiste route={route} />}
+      {zeigeHaupt && (
+        <main className="hauptbereich">
+          {route.seite === 'lg' ? <LerngruppeSeite key={route.id} id={route.id} zurueck={!breit} />
+            : route.seite === 'sync' ? <SyncSeite zurueck={!breit} />
+            : <GesamtAnstehend zurueck={!breit && route.seite !== 'start'} />}
+        </main>
+      )}
+    </div>
+  )
+}
+
+function SyncAnzeige() {
+  const v = useVerbindung()
+  const [farbe, text] = !v.konfiguriert || !v.email || !v.entsperrt
+    ? ['var(--text3)', 'Nur auf diesem Gerät']
+    : v.status.art === 'fehler' ? ['var(--rot)', 'Sync-Fehler']
+    : v.status.art === 'laeuft' ? ['var(--orange)', 'Synchronisiere …']
+    : ['var(--gruen)', 'Synchronisiert']
+  return (
+    <button className={'sl-eintrag'} onClick={() => geheZu({ seite: 'sync' })}>
+      <span className="sync-punkt" style={{ background: farbe }} />
+      <span className="klein">{text}</span>
+    </button>
+  )
+}
+
+function Seitenleiste({ route }: { route: Route }) {
+  const q = useDaten()
+  const { oeffnen } = useBlatt()
+  const schuljahre = q.schuljahre()
+  const aktivLg = route.seite === 'lg' ? route.id : null
+  return (
+    <nav className="seitenleiste" aria-label="Lerngruppen">
+      <div className="sl-titel">
+        <h2>Notenbuch</h2>
+        <button className="symbol" aria-label="Neues Schuljahr" title="Neues Schuljahr" onClick={() => oeffnen(<SchuljahrFormular />)}>＋</button>
+      </div>
+      <button className={'sl-eintrag' + (route.seite === 'anstehend' ? ' aktiv' : '')} onClick={() => geheZu({ seite: 'anstehend' })}>
+        <span aria-hidden>🗓</span> Anstehend
+      </button>
+      <SyncAnzeige />
+      {schuljahre.map((sj) => (
+        <div key={sj.id}>
+          <div className="sl-abschnitt">
+            <span>Schuljahr {sj.name}</span>
+            <button className="link sehrklein" onClick={() => oeffnen(<SchuljahrFormular schuljahr={sj} />)}>Notenschluss</button>
+          </div>
+          {q.lerngruppen(sj.id).map((lg: Lerngruppe) => (
+            <button key={lg.id} className={'sl-eintrag' + (aktivLg === lg.id ? ' aktiv' : '')} onClick={() => geheZu({ seite: 'lg', id: lg.id })}>
+              <span className="punkt" style={{ background: FARBEN[lg.farbe] ?? FARBEN.blau }} />
+              <span style={{ display: 'flex', flexDirection: 'column' }}>
+                <strong>{lg.name}</strong>
+                {lg.fach && <span className="klein">{lg.fach}</span>}
+              </span>
+            </button>
+          ))}
+          <button className="sl-eintrag link" style={{ color: 'var(--akzent)' }} onClick={() => oeffnen(<LerngruppeFormular schuljahr={sj} />)}>
+            ＋ Lerngruppe hinzufügen
+          </button>
+        </div>
+      ))}
+      {schuljahre.length === 0 && (
+        <div className="leer" style={{ padding: '30px 16px' }}>
+          <p>Noch kein Schuljahr angelegt.</p>
+          <p><button className="knopf primaer" onClick={() => oeffnen(<SchuljahrFormular />)}>Schuljahr anlegen</button></p>
+          <p><button className="knopf" onClick={() => geheZu({ seite: 'lg', id: beispieldatenAnlegen() })}>Beispieldaten ausprobieren</button></p>
+        </div>
+      )}
+    </nav>
+  )
+}

@@ -1,0 +1,102 @@
+import type { Notenskala } from '../kern/notenformat'
+import type { Notenschluessel } from '../kern/schluessel'
+import type { Eintragsstatus } from '../kern/rechner'
+
+// Jeder Datensatz ist flach und hat eine ID – so lässt er sich einzeln verschlüsseln und synchronisieren.
+
+interface Basis {
+  id: string
+  /** Zeitpunkt der letzten Änderung (ms) – entscheidet bei Konflikten („neuere Änderung gewinnt“). */
+  geaendert: number
+  geloescht?: boolean
+}
+
+export interface Schuljahr extends Basis {
+  typ: 'schuljahr'
+  name: string
+  beginn: string
+  notenschlussHJ1?: string
+  notenschlussHJ2?: string
+}
+
+export interface Lerngruppe extends Basis {
+  typ: 'lerngruppe'
+  schuljahrId: string
+  name: string
+  fach: string
+  farbe: string
+  skala: Notenskala
+  tendenz: number
+  rundungsgrenze: number
+  leereKategorienUmverteilen: boolean
+  jahresnoteAusBeidenHalbjahren: boolean
+  standardSchluessel?: Notenschluessel
+}
+
+export interface Schueler extends Basis {
+  typ: 'schueler'
+  lerngruppeId: string
+  vorname: string
+  nachname: string
+  externeId?: string
+  notiz: string
+  /** Kleines JPEG als Data-URL */
+  foto?: string
+}
+
+export interface Kategorie extends Basis {
+  typ: 'kategorie'
+  lerngruppeId: string
+  name: string
+  gewicht: number
+  sortierung: number
+}
+
+export type Leistungsart = 'note' | 'punkte'
+
+export interface Leistung extends Basis {
+  typ: 'leistung'
+  lerngruppeId: string
+  kategorieId?: string
+  titel: string
+  datum: string
+  halbjahr: 1 | 2
+  art: Leistungsart
+  maxPunkte: number
+  gewicht: number
+  geplant: boolean
+  schluessel?: Notenschluessel
+  quelle: string
+  notiz: string
+}
+
+export interface Eintrag extends Basis {
+  typ: 'eintrag'
+  leistungId: string
+  schuelerId: string
+  wert?: number
+  punkte?: number
+  status: Eintragsstatus
+  ueberschreibung?: number
+  kommentar: string
+}
+
+export interface Ueberschreibung extends Basis {
+  typ: 'ueberschreibung'
+  schuelerId: string
+  halbjahr: 1 | 2
+  /** undefined = Zeugnisnote */
+  kategorieId?: string
+  wert: number
+  begruendung: string
+}
+
+export type Datensatz = Schuljahr | Lerngruppe | Schueler | Kategorie | Leistung | Eintrag | Ueberschreibung
+export type Typ = Datensatz['typ']
+export type Neu<T extends Datensatz> = Omit<T, 'id' | 'geaendert'> & { id?: string }
+
+export const neueId = () => crypto.randomUUID()
+
+export const FARBEN: Record<string, string> = {
+  blau: '#0a84ff', rot: '#ff3b30', orange: '#ff9500', gruen: '#34c759', lila: '#af52de', pink: '#ff2d55', grau: '#8e8e93',
+}

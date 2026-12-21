@@ -1,6 +1,15 @@
 # Notenbuch
 
-Native App für iPhone, iPad und Mac (SwiftUI + SwiftData), Sync über iCloud (CloudKit, private Datenbank).
+Zwei Varianten im selben Projekt:
+
+- **`web/` – Web-App (empfohlen, kostenlos):** läuft auf iPhone, iPad und Mac im Browser bzw. vom Home-Bildschirm, offline-fähig, Ende-zu-Ende-verschlüsselter Sync über Supabase (Frankfurt), veröffentlicht über GitHub Pages. Einrichtung: [`web/ANLEITUNG.md`](web/ANLEITUNG.md)
+- **Native App (`App/`, `NotenbuchKern/`):** SwiftUI + SwiftData, Sync über iCloud – braucht einen kostenpflichtigen Apple-Developer-Account.
+
+Beide nutzen dieselben Rechenregeln (in Swift und TypeScript, jeweils mit Tests).
+
+---
+
+## Native App
 
 ## Was sie kann
 

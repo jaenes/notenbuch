@@ -1,0 +1,134 @@
+import { useState } from 'react'
+import { Blatt, Gruppe, Zeile, bestaetigen, useBlatt } from './basis'
+import { store } from '../daten/store'
+import { FARBEN, neueId, type Datensatz, type Kategorie, type Lerngruppe, type Schueler, type Schuljahr } from '../daten/modell'
+import { skalaName, type Notenskala } from '../kern/notenformat'
+import { geheZu } from '../App'
+
+export function SchuljahrFormular({ schuljahr }: { schuljahr?: Schuljahr }) {
+  const { schliessen } = useBlatt()
+  const jetzt = new Date()
+  const start = jetzt.getMonth() >= 7 ? jetzt.getFullYear() : jetzt.getFullYear() - 1
+  const [name, setName] = useState(schuljahr?.name ?? `${start}/${String(start + 1).slice(2)}`)
+  const [hj1, setHj1] = useState(schuljahr?.notenschlussHJ1 ?? '')
+  const [hj2, setHj2] = useState(schuljahr?.notenschlussHJ2 ?? '')
+  const sichern = () => {
+    const daten = { name: name.trim(), notenschlussHJ1: hj1 || undefined, notenschlussHJ2: hj2 || undefined }
+    if (schuljahr) store.aendern(schuljahr, daten)
+    else store.anlegen<Schuljahr>({ typ: 'schuljahr', beginn: `${start}-08-01`, ...daten })
+    schliessen()
+  }
+  return (
+    <Blatt titel={schuljahr ? 'Schuljahr' : 'Neues Schuljahr'}
+      links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
+      rechts={<button className="knopf flach" disabled={!name.trim()} onClick={sichern}>Sichern</button>}>
+      <Gruppe titel="Schuljahr">
+        <Zeile><input className="links" value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. 2026/27" /></Zeile>
+      </Gruppe>
+      <Gruppe titel="Notenschluss" unter="Unter „Anstehend“ siehst du dann, was bis dahin noch fehlt.">
+        <Zeile label="1. Halbjahr"><input type="date" value={hj1} onChange={(e) => setHj1(e.target.value)} /></Zeile>
+        <Zeile label="2. Halbjahr"><input type="date" value={hj2} onChange={(e) => setHj2(e.target.value)} /></Zeile>
+      </Gruppe>
+      {schuljahr && (
+        <Gruppe>
+          <Zeile><button className="link" style={{ color: 'var(--rot)' }} onClick={() => {
+            if (bestaetigen(`Schuljahr „${schuljahr.name}“ mit allen Lerngruppen und Noten löschen?`)) { store.loeschen(schuljahr.id); schliessen() }
+          }}>Schuljahr löschen</button></Zeile>
+        </Gruppe>
+      )}
+    </Blatt>
+  )
+}
+
+/** „Vorname Nachname“ oder „Nachname, Vorname“ pro Zeile. */
+export function namenZerlegen(text: string): [string, string][] {
+  return text.split(/\r?\n/).map((z) => z.trim()).filter(Boolean).map((z) => {
+    if (z.includes(',')) {
+      const [n, v] = z.split(',', 2).map((x) => x.trim())
+      return [v ?? '', n]
+    }
+    const w = z.split(/\s+/)
+    const n = w.pop() ?? ''
+    return [w.join(' '), n]
+  })
+}
+
+const VORLAGEN: [string, [string, number][]][] = [
+  ['Klassenarbeiten 50 % · Sonstige 50 %', [['Klassenarbeiten', 50], ['Sonstige Noten', 50]]],
+  ['Klassenarbeiten 60 % · Sonstige 40 %', [['Klassenarbeiten', 60], ['Sonstige Noten', 40]]],
+  ['Schriftlich 50 · Mündlich 30 · Prozess 20', [['Schriftlich', 50], ['Mündlich', 30], ['Prozessnoten', 20]]],
+  ['Nur eine Kategorie (jede Note einzeln gewichten)', [['Noten', 100]]],
+]
+
+export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
+  const { schliessen } = useBlatt()
+  const [name, setName] = useState('')
+  const [fach, setFach] = useState('')
+  const [skala, setSkala] = useState<Notenskala>('note1bis6')
+  const [farbe, setFarbe] = useState('blau')
+  const [vorlage, setVorlage] = useState(0)
+  const [namen, setNamen] = useState('')
+  const anlegen = () => {
+    const lg: Lerngruppe = {
+      typ: 'lerngruppe', id: neueId(), geaendert: 0, schuljahrId: schuljahr.id, name: name.trim(), fach: fach.trim(), farbe, skala,
+      tendenz: 0.25, rundungsgrenze: 0.5, leereKategorienUmverteilen: true, jahresnoteAusBeidenHalbjahren: false,
+    }
+    const alle: Datensatz[] = [lg]
+    VORLAGEN[vorlage][1].forEach(([n, g], i) =>
+      alle.push({ typ: 'kategorie', id: neueId(), geaendert: 0, lerngruppeId: lg.id, name: n, gewicht: g, sortierung: i } as Kategorie))
+    for (const [v, n] of namenZerlegen(namen))
+      alle.push({ typ: 'schueler', id: neueId(), geaendert: 0, lerngruppeId: lg.id, vorname: v, nachname: n, notiz: '' } as Schueler)
+    store.alleSchreiben(alle)
+    schliessen()
+    geheZu({ seite: 'lg', id: lg.id })
+  }
+  return (
+    <Blatt titel="Neue Lerngruppe" links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
+      rechts={<button className="knopf flach" disabled={!name.trim()} onClick={anlegen}>Anlegen</button>}>
+      <Gruppe titel="Lerngruppe">
+        <Zeile><input className="links" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Klasse/Kurs, z. B. 7b" /></Zeile>
+        <Zeile><input className="links" value={fach} onChange={(e) => setFach(e.target.value)} placeholder="Fach" /></Zeile>
+        <Zeile label="Skala">
+          <select value={skala} onChange={(e) => setSkala(e.target.value as Notenskala)}>
+            {Object.entries(skalaName).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </Zeile>
+        <Zeile label="Farbe">
+          <span style={{ display: 'flex', gap: 8 }}>
+            {Object.entries(FARBEN).map(([k, c]) => (
+              <button key={k} aria-label={k} onClick={() => setFarbe(k)} style={{ width: 24, height: 24, borderRadius: 12, background: c, border: farbe === k ? '3px solid var(--text)' : '0' }} />
+            ))}
+          </span>
+        </Zeile>
+      </Gruppe>
+      <Gruppe titel="Gewichtung" unter="Kategorien und Gewichte kannst du jederzeit unter „Gewichtung“ ändern und beliebig viele hinzufügen.">
+        <Zeile>
+          <select style={{ maxWidth: '100%', textAlign: 'left', color: 'var(--text)' }} value={vorlage} onChange={(e) => setVorlage(Number(e.target.value))}>
+            {VORLAGEN.map(([n], i) => <option key={i} value={i}>{n}</option>)}
+          </select>
+        </Zeile>
+      </Gruppe>
+      <Gruppe titel="Schüler (optional)" unter="Eine Person pro Zeile: „Vorname Nachname“ oder „Nachname, Vorname“. Liste einfach hineinkopieren.">
+        <Zeile><textarea value={namen} onChange={(e) => setNamen(e.target.value)} rows={6} placeholder={'Anna Bauer\nCelik, Ben'} /></Zeile>
+      </Gruppe>
+    </Blatt>
+  )
+}
+
+export function SchuelerHinzufuegen({ lg }: { lg: Lerngruppe }) {
+  const { schliessen } = useBlatt()
+  const [text, setText] = useState('')
+  const namen = namenZerlegen(text)
+  return (
+    <Blatt titel="Schüler hinzufügen" links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
+      rechts={<button className="knopf flach" disabled={!namen.length} onClick={() => {
+        store.alleSchreiben(namen.map(([v, n]) => ({ typ: 'schueler', id: neueId(), geaendert: 0, lerngruppeId: lg.id, vorname: v, nachname: n, notiz: '' } as Schueler)))
+        schliessen()
+      }}>Hinzufügen</button>}>
+      <Gruppe unter="Eine Person pro Zeile. Fotos kannst du danach beim Schüler hinzufügen.">
+        <Zeile><textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={'Anna Bauer\nCelik, Ben'} /></Zeile>
+      </Gruppe>
+    </Blatt>
+  )
+}
+

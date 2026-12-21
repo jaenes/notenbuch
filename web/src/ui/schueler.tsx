@@ -1,0 +1,146 @@
+import { useRef, useState } from 'react'
+import { store, useDaten } from '../daten/store'
+import type { Lerngruppe, Schueler, Ueberschreibung } from '../daten/modell'
+import { Avatar, Blatt, Gruppe, Note, NotenFeld, Schalter, Segment, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
+import { dezimal, zahlText, type Rechenregeln } from '../kern/notenformat'
+import { runden } from '../kern/rechner'
+import { kurzDatum } from '../kern/notenschluss'
+import { EintragBlatt } from './eintrag'
+import { SchuelerHinzufuegen } from './formulare'
+
+export function SchuelerListe({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
+  const q = useDaten()
+  const { oeffnen } = useBlatt()
+  const regeln = q.regeln(lg)
+  return (
+    <div className="seite">
+      <Gruppe>
+        {q.schueler(lg.id).map((s) => {
+          const e = q.ergebnis(lg, s, hj)
+          return (
+            <div key={s.id} className="zeile klickbar" onClick={() => oeffnen(<SchuelerDetail id={s.id} hj={hj} />)}>
+              <Avatar s={s} groesse={42} />
+              <div className="label">
+                <strong>{s.vorname} {s.nachname}</strong>
+                <div className="klein">{e.berechneterSchnitt != null ? `Schnitt ${dezimal(e.berechneterSchnitt)}` : 'noch keine Noten'}</div>
+              </div>
+              <Note wert={e.zeugnisnote} regeln={regeln} gross markiert={e.ueberschriebeneZeugnisnote != null} />
+            </div>
+          )
+        })}
+        <div className="zeile"><button className="link" onClick={() => oeffnen(<SchuelerHinzufuegen lg={lg} />)}>＋ Schüler hinzufügen</button></div>
+      </Gruppe>
+    </div>
+  )
+}
+
+/** Foto verkleinern (max. 600 px, JPEG) – hält Speicher und Sync klein. */
+async function fotoVerkleinern(datei: File, max = 600): Promise<string> {
+  const bild = await createImageBitmap(datei)
+  const f = Math.min(1, max / Math.max(bild.width, bild.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(bild.width * f)
+  c.height = Math.round(bild.height * f)
+  c.getContext('2d')!.drawImage(bild, 0, 0, c.width, c.height)
+  return c.toDataURL('image/jpeg', 0.8)
+}
+
+export function SchuelerDetail({ id, hj: hjStart }: { id: string; hj: 1 | 2 }) {
+  const q = useDaten()
+  const { oeffnen, schliessen } = useBlatt()
+  const [hj, setHj] = useState<1 | 2>(hjStart)
+  const kamera = useRef<HTMLInputElement>(null)
+  const galerie = useRef<HTMLInputElement>(null)
+  const s = q.get<Schueler>(id)
+  const lg = q.get<Lerngruppe>(s?.lerngruppeId)
+  if (!s || !lg) return <Blatt titel="–"><p>Gelöscht.</p></Blatt>
+  const regeln = q.regeln(lg)
+  const erg = q.ergebnis(lg, s, hj)
+  const leistungen = q.leistungenFuerZeugnis(lg, hj).filter((l) => !l.geplant)
+
+  const fotoGewaehlt = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    try { store.aendern(s, { foto: await fotoVerkleinern(f) }) } catch { zeigeHinweis('Das Foto konnte nicht gelesen werden.') }
+  }
+
+  return (
+    <Blatt titel={`${s.vorname} ${s.nachname}`} rechts={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
+      <Gruppe>
+        <div className="zeile" style={{ gap: 16 }}>
+          <Avatar s={s} groesse={84} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
+            <button className="link" onClick={() => kamera.current?.click()}>📷 Foto aufnehmen</button>
+            <button className="link" onClick={() => galerie.current?.click()}>🖼 Foto wählen</button>
+            {s.foto && <button className="link" style={{ color: 'var(--rot)' }} onClick={() => store.aendern(s, { foto: undefined })}>Foto entfernen</button>}
+            <input ref={kamera} type="file" accept="image/*" capture="user" hidden onChange={fotoGewaehlt} />
+            <input ref={galerie} type="file" accept="image/*" hidden onChange={fotoGewaehlt} />
+          </div>
+        </div>
+        <Zeile label="Vorname"><input value={s.vorname} onChange={(e) => store.aendern(s, { vorname: e.target.value })} /></Zeile>
+        <Zeile label="Nachname"><input value={s.nachname} onChange={(e) => store.aendern(s, { nachname: e.target.value })} /></Zeile>
+        <Zeile><textarea value={s.notiz} rows={2} placeholder="Notiz" onChange={(e) => store.aendern(s, { notiz: e.target.value })} /></Zeile>
+      </Gruppe>
+
+      <Gruppe titel="Zeugnis" unter={lg.jahresnoteAusBeidenHalbjahren && hj === 2 ? 'Im 2. Halbjahr zählen die Leistungen beider Halbjahre (Jahresnote).' : undefined}>
+        <div style={{ padding: 10 }}><Segment breit werte={[[1, '1. Halbjahr'], [2, '2. Halbjahr']]} wert={hj} setze={setHj} /></div>
+        <Zeile label="Schnitt (ungerundet)"><Note wert={erg.berechneterSchnitt} regeln={regeln} dezimal /></Zeile>
+        <Zeile label="Berechnete Zeugnisnote"><Note wert={erg.berechneteZeugnisnote} regeln={regeln} gross /></Zeile>
+        <Ueberschreiben s={s} hj={hj} titel="Zeugnisnote von Hand" regeln={regeln} vorschlag={erg.berechneteZeugnisnote} />
+      </Gruppe>
+
+      {erg.kategorien.map((k) => (
+        <Gruppe key={k.id} titel={k.name} rechts={k.wirksamerAnteil != null ? `zählt ${Math.round(k.wirksamerAnteil * 100)} %` : 'zählt nicht'}>
+          {leistungen.filter((l) => l.kategorieId === k.id).map((l) => {
+            const e = q.eintrag(l.id, s.id)
+            return (
+              <div key={l.id} className="zeile klickbar" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>
+                <div className="label">{l.titel}<div className="sehrklein">{kurzDatum(l.datum)}{l.gewicht !== 1 ? ` · ×${zahlText(l.gewicht)}` : ''}{l.halbjahr !== hj ? ` · ${l.halbjahr}. HJ` : ''}</div></div>
+                {!e ? <span className="n-leer">·</span> : e.status === 'fehlt' ? <span className="sehrklein" style={{ color: 'var(--orange)' }}>fehlt</span>
+                  : e.status === 'nichtGewertet' ? <span className="sehrklein">n. g.</span>
+                  : <Note wert={q.wirksamerWert(e, l, lg)} regeln={regeln} markiert={e.ueberschreibung != null} />}
+              </div>
+            )
+          })}
+          <Zeile label={<strong>Schnitt {k.name}</strong>}><Note wert={k.berechneterSchnitt} regeln={regeln} dezimal /></Zeile>
+          <Ueberschreiben s={s} hj={hj} kategorieId={k.id} titel="Schnitt von Hand" regeln={regeln} vorschlag={k.berechneterSchnitt} dezimal />
+        </Gruppe>
+      ))}
+
+      <Gruppe titel="Rechenweg" unter="✎/* = von Hand überschrieben. So wird gerechnet – Schritt für Schritt, ohne versteckte Rundungen.">
+        {erg.rechenweg.map((z, i) => <div key={i} className="hinweis rechenweg">{z}</div>)}
+        {erg.hinweise.map((h, i) => <div key={'h' + i} className="hinweis" style={{ color: 'var(--orange)' }}>⚠️ {h}</div>)}
+      </Gruppe>
+
+      <Gruppe>
+        <Zeile><button className="link" style={{ color: 'var(--rot)' }} onClick={() => {
+          if (bestaetigen(`${s.vorname} ${s.nachname} mit allen Noten löschen?`)) { store.loeschen(s.id); schliessen() }
+        }}>Schüler löschen</button></Zeile>
+      </Gruppe>
+    </Blatt>
+  )
+}
+
+function Ueberschreiben({ s, hj, kategorieId, titel, regeln, vorschlag, dezimal: dez }: {
+  s: Schueler; hj: 1 | 2; kategorieId?: string; titel: string; regeln: Rechenregeln; vorschlag?: number; dezimal?: boolean
+}) {
+  const q = useDaten()
+  const u = q.ueberschreibung(s.id, hj, kategorieId)
+  return (
+    <>
+      <Schalter label={titel} wert={!!u} setze={(an) => {
+        if (an) {
+          const start = vorschlag != null ? (dez ? Math.round(vorschlag * 100) / 100 : runden(vorschlag, regeln)) : regeln.skala === 'note1bis6' ? 3 : 8
+          store.anlegen<Ueberschreibung>({ typ: 'ueberschreibung', schuelerId: s.id, halbjahr: hj, kategorieId, wert: start, begruendung: '' })
+        } else if (u) store.loeschen(u.id)
+      }} />
+      {u && (
+        <>
+          <Zeile label="Wert"><NotenFeld regeln={regeln} wert={u.wert} setze={(w) => w != null && store.aendern(u, { wert: w })} /></Zeile>
+          <Zeile><input className="links" value={u.begruendung} placeholder="Begründung (z. B. pädagogische Gesamtwürdigung)" onChange={(e) => store.aendern(u, { begruendung: e.target.value })} /></Zeile>
+        </>
+      )}
+    </>
+  )
+}

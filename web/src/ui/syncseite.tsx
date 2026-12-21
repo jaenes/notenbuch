@@ -1,0 +1,165 @@
+import { useState } from 'react'
+import { Gruppe, Zeile, bestaetigen, zeigeHinweis } from './basis'
+import { geheZu } from '../App'
+import { abmelden, anmelden, entsperren, holeSync, useVerbindung } from '../daten/verbindung'
+import { supabaseKonfig, supabaseKonfigSpeichern } from '../daten/supabase'
+import { store } from '../daten/store'
+import { entschluesseln, neuesSalz, schluesselAus, verschluesseln } from '../daten/krypto'
+import type { Datensatz } from '../daten/modell'
+
+export function SyncSeite({ zurueck }: { zurueck: boolean }) {
+  const v = useVerbindung()
+  return (
+    <>
+      <div className="kopf">
+        {zurueck && <button className="symbol" onClick={() => geheZu({ seite: 'start' })} aria-label="Zurück">‹</button>}
+        <h1>Sync &amp; Sicherung</h1>
+      </div>
+      <div className="inhalt">
+        <div className="seite">
+          {!v.konfiguriert ? <Einrichten /> : !v.email ? <Anmelden /> : !v.entsperrt ? <Entsperren email={v.email} /> : <Status />}
+          <Sicherung />
+          <Gruppe titel="Datenschutz" unter="Deine Noten werden auf diesem Gerät mit deinem Notenbuch-Passwort verschlüsselt (AES-256), bevor sie zum Server gehen. Supabase (Server in Frankfurt) sieht nur unlesbare Daten. Ohne dieses Passwort kann niemand – auch du nicht – die Daten wiederherstellen.">
+            <Zeile label="Gespeichert auf diesem Gerät"><span className="klein">{store.alle().length} Datensätze</span></Zeile>
+          </Gruppe>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Einrichten() {
+  const k = supabaseKonfig()
+  const [url, setUrl] = useState(k?.url ?? '')
+  const [key, setKey] = useState(k?.key ?? '')
+  return (
+    <Gruppe titel="Sync einrichten" unter="Einmalig: Werte aus deinem Supabase-Projekt (Project Settings → API). Die Anleitung steht in ANLEITUNG.md im Projekt.">
+      <Zeile><input className="links" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Project URL (https://….supabase.co)" autoCapitalize="off" /></Zeile>
+      <Zeile><input className="links" value={key} onChange={(e) => setKey(e.target.value)} placeholder="anon public key" autoCapitalize="off" /></Zeile>
+      <Zeile><button className="knopf primaer" disabled={!/^https:\/\/.+/.test(url) || key.length < 20} onClick={() => {
+        supabaseKonfigSpeichern(url, key)
+        location.reload()
+      }}>Speichern</button></Zeile>
+    </Gruppe>
+  )
+}
+
+function Anmelden() {
+  const [email, setEmail] = useState('')
+  const [pw, setPw] = useState('')
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+  const los = async (neu: boolean) => {
+    setLaeuft(true); setFehler(null)
+    setFehler(await anmelden(email.trim(), pw, neu))
+    setLaeuft(false)
+  }
+  return (
+    <Gruppe titel="Anmelden" unter="Beim ersten Mal „Konto anlegen“, auf weiteren Geräten „Anmelden“ – mit derselben E-Mail.">
+      <Zeile><input className="links" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-Mail" /></Zeile>
+      <Zeile><input className="links" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Passwort fürs Konto (mind. 6 Zeichen)" /></Zeile>
+      {fehler && <div className="hinweis" style={{ color: 'var(--orange)' }}>{fehler}</div>}
+      <Zeile>
+        <button className="knopf primaer" disabled={laeuft || !email || pw.length < 6} onClick={() => los(false)}>Anmelden</button>
+        <button className="knopf" disabled={laeuft || !email || pw.length < 6} onClick={() => los(true)}>Konto anlegen</button>
+      </Zeile>
+    </Gruppe>
+  )
+}
+
+function Entsperren({ email }: { email: string }) {
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+  return (
+    <Gruppe titel="Notenbuch-Passwort" unter={`Angemeldet als ${email}. Dieses zweite Passwort verschlüsselt deine Noten. Beim ersten Gerät legst du es fest, auf allen weiteren gibst du dasselbe ein. Gut merken – es lässt sich nicht zurücksetzen!`}>
+      <Zeile><input className="links" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Notenbuch-Passwort (mind. 10 Zeichen)" /></Zeile>
+      <Zeile><input className="links" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="Wiederholen (nur beim ersten Gerät nötig)" /></Zeile>
+      {fehler && <div className="hinweis" style={{ color: 'var(--rot)' }}>{fehler}</div>}
+      <Zeile>
+        <button className="knopf primaer" disabled={laeuft || pw.length < 10 || (!!pw2 && pw2 !== pw)} onClick={async () => {
+          setLaeuft(true); setFehler(null)
+          try {
+            const r = await entsperren(pw)
+            if (r === 'falsch') setFehler('Das Passwort passt nicht zu den Daten auf dem Server.')
+            else zeigeHinweis(r === 'neu' ? 'Sync ist eingerichtet. Deine Daten werden verschlüsselt hochgeladen.' : 'Entsperrt – Daten werden geladen.')
+          } catch (e) {
+            setFehler(e instanceof Error ? e.message : String(e))
+          }
+          setLaeuft(false)
+        }}>Entsperren</button>
+        {pw2 && pw2 !== pw && <span className="klein ungueltig">stimmt nicht überein</span>}
+        <span style={{ flex: 1 }} />
+        <button className="link" onClick={() => abmelden(false)}>Abmelden</button>
+      </Zeile>
+    </Gruppe>
+  )
+}
+
+function Status() {
+  const v = useVerbindung()
+  const s = v.status
+  return (
+    <Gruppe titel="Sync">
+      <Zeile label="Konto"><span className="klein">{v.email}</span></Zeile>
+      <Zeile label="Status">
+        <span className="klein" style={s.art === 'fehler' ? { color: 'var(--rot)' } : undefined}>
+          {s.art === 'laeuft' ? 'synchronisiere …' : s.art === 'fehler' ? `Fehler: ${s.text}`
+            : s.art === 'bereit' ? `zuletzt ${new Date(s.zuletzt ?? 0).toLocaleTimeString('de-DE')}${s.ungesendet ? ` · ${s.ungesendet} offen` : ''}` : '–'}
+        </span>
+      </Zeile>
+      <Zeile>
+        <button className="knopf" onClick={() => void holeSync()?.jetzt()}>Jetzt synchronisieren</button>
+        <span style={{ flex: 1 }} />
+        <button className="link" onClick={async () => {
+          const loeschen = bestaetigen('Abmelden. Sollen die Noten auch von DIESEM Gerät entfernt werden? (OK = entfernen, Abbrechen = behalten)')
+          await abmelden(loeschen)
+        }}>Abmelden</button>
+      </Zeile>
+    </Gruppe>
+  )
+}
+
+function Sicherung() {
+  const [laeuft, setLaeuft] = useState(false)
+  const exportieren = async () => {
+    const pw = prompt('Passwort für die Sicherungsdatei (mind. 10 Zeichen):')
+    if (!pw || pw.length < 10) { if (pw != null) zeigeHinweis('Passwort zu kurz.'); return }
+    setLaeuft(true)
+    const salz = neuesSalz()
+    const key = await schluesselAus(pw, salz)
+    const c = await verschluesseln(key, JSON.stringify(store.alle()))
+    const blob = new Blob([JSON.stringify({ format: 'notenbuch-sicherung', version: 1, salz, ...c })], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `Notenbuch-Sicherung-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    setLaeuft(false)
+  }
+  const importieren = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    try {
+      const d = JSON.parse(await f.text())
+      if (d.format !== 'notenbuch-sicherung') throw new Error('Keine Notenbuch-Sicherung.')
+      const pw = prompt('Passwort der Sicherungsdatei:')
+      if (!pw) return
+      const liste = JSON.parse(await entschluesseln(await schluesselAus(pw, d.salz), d)) as Datensatz[]
+      if (!bestaetigen(`${liste.length} Datensätze einspielen? Vorhandene Einträge mit gleicher ID werden überschrieben.`)) return
+      store.alleSchreiben(liste)
+      zeigeHinweis('Sicherung eingespielt.')
+    } catch (err) {
+      zeigeHinweis(err instanceof Error && err.message.includes('Notenbuch') ? err.message : 'Falsches Passwort oder beschädigte Datei.')
+    }
+  }
+  return (
+    <Gruppe titel="Sicherung" unter="Verschlüsselte Datei zum Aufbewahren (z. B. vor dem Schuljahreswechsel). Funktioniert auch ganz ohne Sync.">
+      <Zeile>
+        <button className="knopf" disabled={laeuft} onClick={exportieren}>Sicherung herunterladen</button>
+        <label className="knopf" style={{ display: 'inline-block' }}>Sicherung einspielen<input type="file" accept=".json" hidden onChange={importieren} /></label>
+      </Zeile>
+    </Gruppe>
+  )
+}

@@ -1,0 +1,90 @@
+import { useState } from 'react'
+import { store, useDaten } from '../daten/store'
+import type { Eintrag, Leistung, Lerngruppe, Schueler } from '../daten/modell'
+import { Avatar, Blatt, Gruppe, Note, NotenFeld, Schalter, Schnellwahl, Segment, ZahlFeld, Zeile, useBlatt } from './basis'
+import { dezimal, zahlText } from '../kern/notenformat'
+import type { Eintragsstatus } from '../kern/rechner'
+
+/** Legt den Eintrag beim ersten Ändern an und entfernt ihn wieder, wenn er komplett leer wird. */
+export function eintragSetzen(leistungId: string, schuelerId: string, aenderung: Partial<Eintrag>) {
+  const q = store.getSnapshot()
+  const alt = q.eintrag(leistungId, schuelerId)
+  const neu: Eintrag = {
+    ...(alt ?? { typ: 'eintrag', id: '', geaendert: 0, leistungId, schuelerId, status: 'gewertet', kommentar: '' }),
+    ...aenderung,
+  } as Eintrag
+  const leer = neu.status === 'gewertet' && neu.wert == null && neu.punkte == null && neu.ueberschreibung == null && !neu.kommentar
+  if (alt && leer) store.loeschen(alt.id)
+  else if (alt) store.aendern(alt, aenderung)
+  else if (!leer) {
+    const { id: _, geaendert: __, ...rest } = neu
+    store.anlegen<Eintrag>(rest)
+  }
+}
+
+export function EintragBlatt({ leistungId, schuelerId }: { leistungId: string; schuelerId: string }) {
+  const q = useDaten()
+  const { schliessen } = useBlatt()
+  const [sid, setSid] = useState(schuelerId)
+  const l = q.get<Leistung>(leistungId)
+  const lg = q.get<Lerngruppe>(l?.lerngruppeId)
+  const s = q.get<Schueler>(sid)
+  if (!l || !lg || !s) return <Blatt titel="–"><p>Nicht gefunden.</p></Blatt>
+  const liste = q.schueler(lg.id)
+  const i = liste.findIndex((x) => x.id === sid)
+  const vor = liste[i - 1]
+  const nach = liste[i + 1]
+  return (
+    <Blatt
+      titel={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Avatar s={s} groesse={26} /><span>{s.vorname} {s.nachname}<br /><span className="sehrklein">{l.titel}</span></span></span>}
+      links={<span style={{ display: 'flex' }}>
+        <button className="symbol" disabled={!vor} onClick={() => vor && setSid(vor.id)} aria-label="Vorherige">↑</button>
+        <button className="symbol" disabled={!nach} onClick={() => nach && setSid(nach.id)} aria-label="Nächste">↓</button>
+      </span>}
+      rechts={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
+      <EintragEditor key={sid} l={l} lg={lg} s={s} />
+      {nach && <div style={{ marginTop: 16 }}><button className="knopf" style={{ width: '100%' }} onClick={() => setSid(nach.id)}>Weiter zu {nach.vorname} {nach.nachname} ↓</button></div>}
+    </Blatt>
+  )
+}
+
+export function EintragEditor({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schueler }) {
+  const q = useDaten()
+  const regeln = q.regeln(lg)
+  const e = q.eintrag(l.id, s.id)
+  const status = e?.status ?? 'gewertet'
+  const setze = (a: Partial<Eintrag>) => eintragSetzen(l.id, s.id, a)
+  const berechnet = e ? q.berechneterWert(e, l, lg) : undefined
+  return (
+    <>
+      <Gruppe unter={status === 'fehlt' ? '„Fehlt“ zählt nicht in den Schnitt und erscheint unter „Anstehend“ als Nachschreiber.' : undefined}>
+        <div style={{ padding: 10 }}>
+          <Segment breit wert={status} setze={(st: Eintragsstatus) => setze({ status: st })}
+            werte={[['gewertet', 'Gewertet'], ['fehlt', 'Fehlt'], ['nichtGewertet', 'Nicht gewertet']]} />
+        </div>
+      </Gruppe>
+      {status === 'gewertet' && (l.art === 'note' ? (
+        <Gruppe titel="Note">
+          <Schnellwahl regeln={regeln} gewaehlt={e?.wert} waehle={(w) => setze({ wert: e?.wert != null && Math.abs(e.wert - w) < 1e-6 ? undefined : w })} />
+          <Zeile label="Freie Eingabe"><NotenFeld regeln={regeln} wert={e?.wert} setze={(w) => setze({ wert: w })} platzhalter={regeln.skala === 'note1bis6' ? 'z. B. 2,3' : '0–15'} /></Zeile>
+        </Gruppe>
+      ) : (
+        <Gruppe titel="Punkte" unter={e?.punkte != null && e.punkte > l.maxPunkte ? `Mehr als ${zahlText(l.maxPunkte)} Punkte – es wird mit ${zahlText(l.maxPunkte)} gerechnet.` : undefined}>
+          <Zeile label="Erreichte Punkte"><ZahlFeld autoFocus wert={e?.punkte} setze={(p) => setze({ punkte: p })} platzhalter={`von ${zahlText(l.maxPunkte)}`} /></Zeile>
+          <Zeile label="Berechnete Note"><Note wert={berechnet} regeln={regeln} /></Zeile>
+          {e?.punkte != null && l.maxPunkte > 0 && <Zeile label="Prozent"><span className="klein">{dezimal((Math.min(e.punkte, l.maxPunkte) / l.maxPunkte) * 100, 1)} %</span></Zeile>}
+        </Gruppe>
+      ))}
+      {status === 'gewertet' && (
+        <Gruppe unter="Die überschriebene Note zählt statt der berechneten und wird in der Tabelle mit ✎ markiert.">
+          <Schalter label="Note von Hand überschreiben" wert={e?.ueberschreibung != null}
+            setze={(an) => setze({ ueberschreibung: an ? (berechnet ?? (regeln.skala === 'note1bis6' ? 3 : 8)) : undefined })} />
+          {e?.ueberschreibung != null && <Schnellwahl regeln={regeln} gewaehlt={e.ueberschreibung} waehle={(w) => setze({ ueberschreibung: w })} />}
+        </Gruppe>
+      )}
+      <Gruppe titel="Kommentar">
+        <Zeile><textarea value={e?.kommentar ?? ''} rows={2} placeholder="z. B. Beobachtung, Absprache …" onChange={(ev) => setze({ kommentar: ev.target.value })} /></Zeile>
+      </Gruppe>
+    </>
+  )
+}

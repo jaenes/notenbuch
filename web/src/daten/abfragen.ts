@@ -1,0 +1,202 @@
+import type { Datensatz, Eintrag, Kategorie, Leistung, Lerngruppe, Schueler, Schuljahr, Ueberschreibung } from './modell'
+import type { Rechenregeln } from '../kern/notenformat'
+import { standardSchluessel, wertAusPunkten, type Notenschluessel } from '../kern/schluessel'
+import { berechne, type EintragDaten, type Ergebnis, type Ueberschreibungen } from '../kern/rechner'
+import { uebersicht, heuteISO, type LeistungInfo, type Punkt } from '../kern/notenschluss'
+
+const nachName = (a: Schueler, b: Schueler) =>
+  `${a.nachname} ${a.vorname}`.localeCompare(`${b.nachname} ${b.vorname}`, 'de', { sensitivity: 'base' })
+
+/** Schnappschuss aller Daten mit Indizes – wird pro Änderung einmal neu aufgebaut. */
+export class Abfragen {
+  private nachTyp = new Map<string, Datensatz[]>()
+  private kinder = new Map<string, Datensatz[]>()
+  private eintragIndex = new Map<string, Eintrag>()
+  private byId = new Map<string, Datensatz>()
+  private ergebnisCache = new Map<string, Ergebnis>()
+
+  constructor(alle: Datensatz[], readonly version: number) {
+    for (const d of alle) {
+      this.byId.set(d.id, d)
+      const liste = this.nachTyp.get(d.typ) ?? []
+      liste.push(d)
+      this.nachTyp.set(d.typ, liste)
+      for (const p of eltern(d)) {
+        const k = this.kinder.get(p) ?? []
+        k.push(d)
+        this.kinder.set(p, k)
+      }
+      if (d.typ === 'eintrag') this.eintragIndex.set(`${d.leistungId}|${d.schuelerId}`, d)
+    }
+  }
+
+  get<T extends Datensatz>(id?: string): T | undefined {
+    return id ? (this.byId.get(id) as T | undefined) : undefined
+  }
+
+  private typ<T extends Datensatz>(t: T['typ']): T[] {
+    return (this.nachTyp.get(t) ?? []) as T[]
+  }
+
+  private kinderVon<T extends Datensatz>(id: string, t: T['typ']): T[] {
+    return (this.kinder.get(id) ?? []).filter((d) => d.typ === t) as T[]
+  }
+
+  /** Alle IDs, die beim Löschen mit weg müssen. */
+  abhaengige(id: string): string[] {
+    const ergebnis: string[] = []
+    const stapel = [id]
+    while (stapel.length) {
+      const i = stapel.pop()!
+      for (const k of this.kinder.get(i) ?? []) {
+        // Kategorie löschen: Leistungen bleiben (sie hängen auch an der Lerngruppe)
+        if (this.byId.get(i)?.typ === 'kategorie' && k.typ === 'leistung') continue
+        if (!ergebnis.includes(k.id)) {
+          ergebnis.push(k.id)
+          stapel.push(k.id)
+        }
+      }
+    }
+    return ergebnis
+  }
+
+  schuljahre(): Schuljahr[] {
+    return [...this.typ<Schuljahr>('schuljahr')].sort((a, b) => b.beginn.localeCompare(a.beginn))
+  }
+
+  lerngruppen(schuljahrId: string): Lerngruppe[] {
+    return this.kinderVon<Lerngruppe>(schuljahrId, 'lerngruppe').sort((a, b) =>
+      `${a.name} ${a.fach}`.localeCompare(`${b.name} ${b.fach}`, 'de', { numeric: true }),
+    )
+  }
+
+  schueler(lgId: string): Schueler[] {
+    return this.kinderVon<Schueler>(lgId, 'schueler').sort(nachName)
+  }
+
+  kategorien(lgId: string): Kategorie[] {
+    return this.kinderVon<Kategorie>(lgId, 'kategorie').sort((a, b) => a.sortierung - b.sortierung || a.name.localeCompare(b.name))
+  }
+
+  /** Leistungen eines Halbjahres (für die Tabelle), optional einer Kategorie. kategorieId null = ohne Kategorie. */
+  leistungen(lgId: string, hj?: number, kategorieId?: string | null): Leistung[] {
+    const kats = new Set(this.kategorien(lgId).map((k) => k.id))
+    return this.kinderVon<Leistung>(lgId, 'leistung')
+      .filter((l) => hj == null || l.halbjahr === hj)
+      .filter((l) => {
+        if (kategorieId === undefined) return true
+        if (kategorieId === null) return !l.kategorieId || !kats.has(l.kategorieId)
+        return l.kategorieId === kategorieId
+      })
+      .sort((a, b) => a.datum.localeCompare(b.datum) || a.titel.localeCompare(b.titel, 'de', { numeric: true }))
+  }
+
+  /** Leistungen, die für die Zeugnisnote eines Halbjahres zählen. */
+  leistungenFuerZeugnis(lg: Lerngruppe, hj: number): Leistung[] {
+    return this.leistungen(lg.id).filter((l) => l.halbjahr === hj || (hj === 2 && lg.jahresnoteAusBeidenHalbjahren && l.halbjahr === 1))
+  }
+
+  eintrag(leistungId: string, schuelerId: string): Eintrag | undefined {
+    return this.eintragIndex.get(`${leistungId}|${schuelerId}`)
+  }
+
+  eintraegeVon(leistungId: string): Eintrag[] {
+    return this.kinderVon<Eintrag>(leistungId, 'eintrag')
+  }
+
+  ueberschreibungen(schuelerId: string): Ueberschreibung[] {
+    return this.kinderVon<Ueberschreibung>(schuelerId, 'ueberschreibung')
+  }
+
+  ueberschreibung(schuelerId: string, hj: number, kategorieId?: string): Ueberschreibung | undefined {
+    return this.ueberschreibungen(schuelerId).find((u) => u.halbjahr === hj && (u.kategorieId ?? undefined) === kategorieId)
+  }
+
+  // ---- Rechnen ----
+
+  regeln(lg: Lerngruppe): Rechenregeln {
+    return { skala: lg.skala, tendenz: lg.tendenz, rundungsgrenze: lg.rundungsgrenze, leereKategorienUmverteilen: lg.leereKategorienUmverteilen }
+  }
+
+  schluessel(l: Leistung, lg: Lerngruppe): Notenschluessel {
+    return l.schluessel ?? lg.standardSchluessel ?? standardSchluessel(this.regeln(lg))
+  }
+
+  berechneterWert(e: Eintrag, l: Leistung, lg: Lerngruppe): number | undefined {
+    if (l.art === 'note') return e.wert
+    if (e.punkte == null || !(l.maxPunkte > 0)) return undefined
+    return wertAusPunkten(this.schluessel(l, lg), e.punkte, l.maxPunkte)
+  }
+
+  wirksamerWert(e: Eintrag, l: Leistung, lg: Lerngruppe): number | undefined {
+    return e.ueberschreibung ?? this.berechneterWert(e, l, lg)
+  }
+
+  /** Die einzige Stelle, an der für einen Schüler gerechnet wird. */
+  ergebnis(lg: Lerngruppe, s: Schueler, hj: number): Ergebnis {
+    const key = `${lg.id}|${s.id}|${hj}`
+    const cache = this.ergebnisCache.get(key)
+    if (cache) return cache
+    const kats = this.kategorien(lg.id).map((k) => ({ id: k.id, name: k.name, gewicht: k.gewicht }))
+    const katIds = new Set(kats.map((k) => k.id))
+    const daten: EintragDaten[] = []
+    for (const l of this.leistungenFuerZeugnis(lg, hj)) {
+      if (l.geplant || !l.kategorieId || !katIds.has(l.kategorieId)) continue
+      const e = this.eintrag(l.id, s.id)
+      if (!e) continue
+      daten.push({
+        leistungTitel: l.titel, kategorieId: l.kategorieId, gewicht: l.gewicht, status: e.status,
+        berechneterWert: this.berechneterWert(e, l, lg), ueberschreibung: e.ueberschreibung,
+      })
+    }
+    const ue: Ueberschreibungen = { kategorien: {} }
+    for (const u of this.ueberschreibungen(s.id)) {
+      if (u.halbjahr !== hj) continue
+      if (u.kategorieId) ue.kategorien[u.kategorieId] = u.wert
+      else ue.zeugnisnote = u.wert
+    }
+    const erg = berechne(kats, daten, ue, this.regeln(lg))
+    this.ergebnisCache.set(key, erg)
+    return erg
+  }
+
+  klassenschnitt(l: Leistung, lg: Lerngruppe): number | undefined {
+    const w = this.eintraegeVon(l.id)
+      .filter((e) => e.status === 'gewertet')
+      .map((e) => this.wirksamerWert(e, l, lg))
+      .filter((x): x is number => x != null)
+    return w.length ? w.reduce((a, b) => a + b, 0) / w.length : undefined
+  }
+
+  anstehend(lg: Lerngruppe, hj: 1 | 2, heute = heuteISO()): Punkt[] {
+    const schueler = this.schueler(lg.id)
+    const infos: LeistungInfo[] = this.leistungen(lg.id, hj).map((l) => {
+      const ohne: string[] = []
+      const fehlt: string[] = []
+      for (const s of schueler) {
+        const e = this.eintrag(l.id, s.id)
+        if (!e) ohne.push(s.id)
+        else if (e.status === 'fehlt') fehlt.push(s.id)
+        else if (e.status === 'gewertet' && this.wirksamerWert(e, l, lg) == null) ohne.push(s.id)
+      }
+      return { titel: l.titel, datum: l.datum, geplant: l.geplant, ohneEintrag: ohne, fehlend: fehlt }
+    })
+    const namen = Object.fromEntries(schueler.map((s) => [s.id, `${s.vorname} ${s.nachname}`.trim()]))
+    const leer = this.kategorien(lg.id)
+      .filter((k) => k.gewicht > 0 && !this.leistungen(lg.id, hj, k.id).some((l) => !l.geplant))
+      .map((k) => k.name)
+    const sj = this.get<Schuljahr>(lg.schuljahrId)
+    return uebersicht(hj === 1 ? sj?.notenschlussHJ1 : sj?.notenschlussHJ2, heute, infos, namen, leer)
+  }
+}
+
+function eltern(d: Datensatz): string[] {
+  switch (d.typ) {
+    case 'lerngruppe': return [d.schuljahrId]
+    case 'schueler': case 'kategorie': return [d.lerngruppeId]
+    case 'leistung': return [d.lerngruppeId, ...(d.kategorieId ? [d.kategorieId] : [])]
+    case 'eintrag': return [d.leistungId, d.schuelerId]
+    case 'ueberschreibung': return [d.schuelerId]
+    default: return []
+  }
+}
