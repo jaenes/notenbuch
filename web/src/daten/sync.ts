@@ -51,6 +51,9 @@ export class Sync {
       await this.backend.speichereProfil({ salz, pruefwert: await pruefwertErzeugen(key) })
       this.key = key
       await this.store.setzeMeta('syncSchluessel', key)
+      // Neues (leeres) Konto: alles, was auf diesem Gerät liegt, hochladen – auch früher schon gesendete Daten
+      await this.store.setzeMeta('syncSeit', null)
+      await this.store.allesAlsGeaendert()
       return 'neu'
     }
     const key = await schluesselAus(passwort, profil.salz)
