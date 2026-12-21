@@ -195,3 +195,40 @@ table.noten tbody tr:nth-child(even) td { background: var(--flaeche2); }
 .mini-countdown .zahl.orange { color: var(--orange); }
 .mini-countdown .zahl.rot { color: var(--rot); }
 .mini-countdown .text { display: flex; flex-direction: column; flex: 1; gap: 2px; }
+
+/* Notenspiegel */
+.spiegel-wrap { overflow-x: auto; padding: 8px 10px; }
+table.spiegel { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+table.spiegel th, table.spiegel td { border: 1px solid var(--linie); padding: 6px 4px; text-align: center; }
+table.spiegel.quer th:first-child { text-align: left; font-weight: 500; color: var(--text2); font-size: 13px; padding-left: 8px; width: 1%; white-space: nowrap; }
+table.spiegel.quer tr:first-child th:not(:first-child) { font-size: 17px; font-weight: 700; background: var(--flaeche2); }
+table.spiegel td.gross { font-size: 20px; font-weight: 600; }
+table.spiegel td.null { color: var(--text3); }
+table.spiegel .schwach { color: var(--rot); }
+table.spiegel.laengs { margin: 0; }
+table.spiegel.laengs thead th { font-size: 12px; color: var(--text2); font-weight: 500; background: var(--flaeche2); }
+table.spiegel.laengs tr.null td, table.spiegel.laengs tr.null th { color: var(--text3); }
+table.spiegel.laengs th, table.spiegel.laengs td { border-left: 0; border-right: 0; }
+.gross-zahl { font-size: 20px; margin-right: 6px; }
+
+/* Halbjahre auf-/zuklappen */
+table.noten thead tr.hj-zeile th { height: 34px; }
+table.noten thead tr:nth-child(2) th { top: 34px; }
+.hj-kopf { text-align: left !important; background: var(--flaeche2) !important; border-bottom: 1px solid var(--linie); }
+.hj-kopf.offen { background: var(--akzent-hell) !important; }
+.hj-knopf { position: sticky; left: 160px; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; background: none; font: inherit; font-weight: 600; font-size: 13px; color: var(--text); cursor: pointer; white-space: nowrap; }
+.hj-knopf .pfeil { color: var(--akzent); width: 12px; }
+.hj-knopf .aktuell { font-weight: 500; color: var(--akzent); background: var(--flaeche); border-radius: 8px; padding: 1px 6px; }
+table.noten .hj-grenze { border-left: 3px solid var(--linie); }
+.kopf-link { cursor: pointer; color: var(--text) !important; text-align: center; }
+button.kopfzelle { font: inherit; color: var(--text); }
+button.kopfzelle:hover, .kopf-link:hover { text-decoration: underline; text-decoration-color: var(--text3); }
+.hj-note { display: flex; flex-direction: column; align-items: center; min-width: 40px; gap: 1px; }
+.lg-symbol { margin-right: 6px; }
+.symbol-wahl { padding: 10px 12px; border-top: 1px solid var(--linie); }
+.symbol-gitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+.symbol-gitter .sym { height: 40px; font-size: 22px; border: 0; border-radius: 10px; background: none; cursor: pointer; color: var(--text2); }
+.symbol-gitter .sym.gewaehlt { background: var(--akzent-hell); outline: 2px solid var(--akzent); }
+.symbol-eigen { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.symbol-eigen input { flex: 1; min-width: 0; border: 1px solid var(--linie); border-radius: 8px; padding: 6px 8px; background: var(--flaeche); color: var(--text); }
+.sl-symbol { width: 26px; text-align: center; font-size: 18px; flex: none; }

@@ -8,7 +8,7 @@ import { kurzDatum } from '../kern/notenschluss'
 import { EintragBlatt } from './eintrag'
 import { SchuelerHinzufuegen } from './formulare'
 
-export function SchuelerListe({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
+export function SchuelerListe({ lg, aktuell }: { lg: Lerngruppe; aktuell: 1 | 2 }) {
   const q = useDaten()
   const { oeffnen } = useBlatt()
   const regeln = q.regeln(lg)
@@ -16,15 +16,19 @@ export function SchuelerListe({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
     <div className="seite">
       <Gruppe>
         {q.schueler(lg.id).map((s) => {
-          const e = q.ergebnis(lg, s, hj)
+          const e = q.ergebnis(lg, s, aktuell)
+          const e1 = q.ergebnis(lg, s, 1)
           return (
-            <div key={s.id} className="zeile klickbar" onClick={() => oeffnen(<SchuelerDetail id={s.id} hj={hj} />)}>
+            <div key={s.id} className="zeile klickbar" onClick={() => oeffnen(<SchuelerDetail id={s.id} hj={aktuell} />)}>
               <Avatar s={s} groesse={42} />
               <div className="label">
                 <strong>{s.vorname} {s.nachname}</strong>
-                <div className="klein">{e.berechneterSchnitt != null ? `Schnitt ${dezimal(e.berechneterSchnitt)}` : 'noch keine Noten'}</div>
+                <div className="klein">{e.berechneterSchnitt != null ? `Schnitt ${aktuell}. HJ ${dezimal(e.berechneterSchnitt)}` : `${aktuell}. HJ: noch keine Noten`}</div>
               </div>
-              <Note wert={e.zeugnisnote} regeln={regeln} gross markiert={e.ueberschriebeneZeugnisnote != null} />
+              {aktuell === 2 && (
+                <span className="hj-note"><span className="sehrklein">1. HJ</span><Note wert={e1.zeugnisnote} regeln={regeln} markiert={e1.ueberschriebeneZeugnisnote != null} /></span>
+              )}
+              <span className="hj-note"><span className="sehrklein">{aktuell}. HJ</span><Note wert={e.zeugnisnote} regeln={regeln} gross markiert={e.ueberschriebeneZeugnisnote != null} /></span>
             </div>
           )
         })}

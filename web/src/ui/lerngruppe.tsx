@@ -19,11 +19,7 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
   const sj = q.get<Schuljahr>(lg?.schuljahrId)
   const { oeffnen } = useBlatt()
   const [tab, setTab] = useState<Tab>('tabelle')
-  const [hj, setHjRoh] = useState<1 | 2>(() => {
-    const gemerkt = Number(localStorage.getItem(`hj.${id}`))
-    return gemerkt === 1 || gemerkt === 2 ? gemerkt : aktuellesHalbjahr(sj?.notenschlussHJ1)
-  })
-  const setHj = (h: 1 | 2) => { setHjRoh(h); localStorage.setItem(`hj.${id}`, String(h)) }
+  const hj = aktuellesHalbjahr(sj?.notenschlussHJ1)
 
   if (!lg) {
     return (
@@ -35,12 +31,11 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
     <>
       <div className="kopf">
         {zurueck && <button className="symbol" onClick={() => geheZu({ seite: 'start' })} aria-label="Zurück">‹</button>}
-        <h1>{lg.name}{lg.fach ? ` · ${lg.fach}` : ''}</h1>
-        <Segment werte={[[1, '1. HJ'], [2, '2. HJ']]} wert={hj} setze={setHj} />
+        <h1>{lg.symbol && <span className="lg-symbol">{lg.symbol}</span>}{lg.name}{lg.fach ? ` · ${lg.fach}` : ''}</h1>
         <Menue knopf="＋" eintraege={[
           ['📝 Leistung / Klassenarbeit', () => oeffnen(<LeistungFormular lg={lg} hj={hj} />)],
           ['👤 Schüler hinzufügen', () => oeffnen(<SchuelerHinzufuegen lg={lg} />)],
-          ['⬇︎ Prozessnoten aus HeLP Desk (JSON) …', () => oeffnen(<DateiImport lg={lg} hj={hj} art="helpdesk" />)],
+          ...(lg.prozessnoten ? [['⬇︎ Prozessnoten aus HeLP Desk (JSON) …', () => oeffnen(<DateiImport lg={lg} hj={hj} art="helpdesk" />)] as [string, () => void]] : []),
           ['⬇︎ Ergebnisse aus Correcto / CSV …', () => oeffnen(<DateiImport lg={lg} hj={hj} art="csv" />)],
         ]} />
         <div style={{ width: '100%' }}>
@@ -50,9 +45,9 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
         </div>
       </div>
       <div className="inhalt">
-        {tab === 'tabelle' && <Tabelle lg={lg} hj={hj} />}
-        {tab === 'schueler' && <SchuelerListe lg={lg} hj={hj} />}
-        {tab === 'anstehend' && <AnstehendTab lg={lg} hj={hj} />}
+        {tab === 'tabelle' && <Tabelle lg={lg} aktuell={hj} />}
+        {tab === 'schueler' && <SchuelerListe lg={lg} aktuell={hj} />}
+        {tab === 'anstehend' && <AnstehendTab lg={lg} aktuell={hj} />}
         {tab === 'gewichtung' && <Gewichtung lg={lg} />}
       </div>
     </>

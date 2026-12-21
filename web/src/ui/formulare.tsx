@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Blatt, Gruppe, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
+import { Blatt, Gruppe, Schalter, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
+import { SymbolWahl, symbolVorschlag } from './symbol'
 import { BUNDESLAENDER, Schulkalender, ferienLaden, type Ferien } from '../kern/schultage'
 import { heuteISO } from '../kern/notenschluss'
 import { store } from '../daten/store'
@@ -107,7 +108,7 @@ export function namenZerlegen(text: string): [string, string][] {
 const VORLAGEN: [string, [string, number][]][] = [
   ['Klassenarbeiten 50 % · Sonstige 50 %', [['Klassenarbeiten', 50], ['Sonstige Noten', 50]]],
   ['Klassenarbeiten 60 % · Sonstige 40 %', [['Klassenarbeiten', 60], ['Sonstige Noten', 40]]],
-  ['Schriftlich 50 · Mündlich 30 · Prozess 20', [['Schriftlich', 50], ['Mündlich', 30], ['Prozessnoten', 20]]],
+  ['Schriftlich 50 % · Mündlich 50 %', [['Schriftlich', 50], ['Mündlich', 50]]],
   ['Nur eine Kategorie (jede Note einzeln gewichten)', [['Noten', 100]]],
 ]
 
@@ -119,13 +120,25 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
   const [farbe, setFarbe] = useState('blau')
   const [vorlage, setVorlage] = useState(0)
   const [namen, setNamen] = useState('')
+  const [symbol, setSymbol] = useState<string | undefined>()
+  const [symbolGewaehlt, setSymbolGewaehlt] = useState(false)
+  const [prozess, setProzess] = useState(false)
+  const sym = symbolGewaehlt ? symbol : symbolVorschlag(fach)
+  /** Kategorien der Vorlage, bei Prozessnoten ergänzt um 20 % „Prozessnoten“ */
+  const kategorien = (): [string, number][] => {
+    const v = VORLAGEN[vorlage][1]
+    if (!prozess) return v
+    const summe = v.reduce((s, [, g]) => s + g, 0)
+    return [...v, ['Prozessnoten', summe / 4]]
+  }
   const anlegen = () => {
     const lg: Lerngruppe = {
       typ: 'lerngruppe', id: neueId(), geaendert: 0, schuljahrId: schuljahr.id, name: name.trim(), fach: fach.trim(), farbe, skala,
       tendenz: 0.25, rundungsgrenze: 0.5, leereKategorienUmverteilen: true, jahresnoteAusBeidenHalbjahren: false,
+      symbol: sym, prozessnoten: prozess || undefined,
     }
     const alle: Datensatz[] = [lg]
-    VORLAGEN[vorlage][1].forEach(([n, g], i) =>
+    kategorien().forEach(([n, g], i) =>
       alle.push({ typ: 'kategorie', id: neueId(), geaendert: 0, lerngruppeId: lg.id, name: n, gewicht: g, sortierung: i } as Kategorie))
     for (const [v, n] of namenZerlegen(namen))
       alle.push({ typ: 'schueler', id: neueId(), geaendert: 0, lerngruppeId: lg.id, vorname: v, nachname: n, notiz: '' } as Schueler)
@@ -144,6 +157,8 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
             {Object.entries(skalaName).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Zeile>
+        <Zeile label="Symbol"><span style={{ fontSize: 22 }}>{sym ?? '–'}</span></Zeile>
+        <SymbolWahl wert={sym} setze={(s) => { setSymbol(s); setSymbolGewaehlt(true) }} />
         <Zeile label="Farbe">
           <span style={{ display: 'flex', gap: 8 }}>
             {Object.entries(FARBEN).map(([k, c]) => (
@@ -158,6 +173,11 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
             {VORLAGEN.map(([n], i) => <option key={i} value={i}>{n}</option>)}
           </select>
         </Zeile>
+        <Schalter label="Prozessnoten (HeLP Desk)" wert={prozess} setze={setProzess} />
+        <div className="zeile"><span className="sehrklein">Kategorien: {(() => {
+          const k = kategorien(); const s = k.reduce((a, [, g]) => a + g, 0)
+          return k.map(([n, g]) => `${n} ${Math.round((g / s) * 100)} %`).join(' · ')
+        })()}</span></div>
       </Gruppe>
       <Gruppe titel="Schüler (optional)" unter="Eine Person pro Zeile: „Vorname Nachname“ oder „Nachname, Vorname“. Liste einfach hineinkopieren.">
         <Zeile><textarea value={namen} onChange={(e) => setNamen(e.target.value)} rows={6} placeholder={'Anna Bauer\nCelik, Ben'} /></Zeile>

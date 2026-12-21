@@ -37,6 +37,10 @@ export interface Lerngruppe extends Basis {
   standardSchluessel?: Notenschluessel
   /** Wie viele Noten jede Schülerin/jeder Schüler bis zum Notenschluss mindestens braucht (Standard 2). */
   mindestNoten?: number
+  /** Emoji oder kurzes Kürzel für Seitenleiste und Titel */
+  symbol?: string
+  /** Prozessnoten (HeLP Desk) aktiviert – standardmäßig aus */
+  prozessnoten?: boolean
 }
 
 export interface Schueler extends Basis {

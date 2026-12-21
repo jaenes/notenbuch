@@ -123,7 +123,9 @@ function Seitenleiste({ route }: { route: Route }) {
           </div>
           {q.lerngruppen(sj.id).map((lg: Lerngruppe) => (
             <button key={lg.id} className={'sl-eintrag' + (aktivLg === lg.id ? ' aktiv' : '')} onClick={() => geheZu({ seite: 'lg', id: lg.id })}>
-              <span className="punkt" style={{ background: FARBEN[lg.farbe] ?? FARBEN.blau }} />
+              {lg.symbol
+                ? <span className="sl-symbol" style={{ borderBottom: `3px solid ${FARBEN[lg.farbe] ?? FARBEN.blau}` }}>{lg.symbol}</span>
+                : <span className="punkt" style={{ background: FARBEN[lg.farbe] ?? FARBEN.blau }} />}
               <span style={{ display: 'flex', flexDirection: 'column' }}>
                 <strong>{lg.name}</strong>
                 {lg.fach && <span className="klein">{lg.fach}</span>}

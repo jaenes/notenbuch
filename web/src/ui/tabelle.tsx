@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useDaten } from '../daten/store'
 import type { Kategorie, Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Avatar, Note, useBlatt } from './basis'
@@ -5,32 +6,72 @@ import { zahlText } from '../kern/notenformat'
 import { kurzDatum } from '../kern/notenschluss'
 import type { Ergebnis } from '../kern/rechner'
 import { EintragBlatt } from './eintrag'
-import { LeistungDetail, LeistungFormular, GewichtBlatt } from './leistung'
+import { LeistungFormular, GewichtBlatt } from './leistung'
+import { LeistungSpiegel, SpiegelBlatt } from './notenspiegel'
 import { SchuelerDetail } from './schueler'
 import { SchuelerHinzufuegen } from './formulare'
 
-type Spalte = { art: 'leistung'; l: Leistung } | { art: 'kategorie'; k: Kategorie } | { art: 'gesamt' } | { art: 'zeugnis' }
+type HJ = 1 | 2
+type Spalte = (
+  | { art: 'leistung'; l: Leistung }
+  | { art: 'kategorie'; k: Kategorie }
+  | { art: 'gesamt' }
+  | { art: 'zeugnis' }
+  | { art: 'leer' }
+) & { hj: HJ; grenze?: boolean }
 
 const mittel = (w: (number | undefined)[]) => {
   const x = w.filter((v): v is number => v != null)
   return x.length ? x.reduce((a, b) => a + b, 0) / x.length : undefined
 }
+const zahlen = (w: (number | undefined)[]) => w.filter((v): v is number => v != null)
 
-export function Tabelle({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
+/** Welche Halbjahre aufgeklappt sind – pro Lerngruppe auf diesem Gerät gemerkt. */
+function useOffen(lgId: string, aktuell: HJ): [Set<HJ>, (h: HJ) => void] {
+  const schluessel = `hjOffen.${lgId}`
+  const [offen, setOffen] = useState<Set<HJ>>(() => {
+    try {
+      const g = localStorage.getItem(schluessel)
+      if (g != null) return new Set(g.split(',').filter(Boolean).map(Number) as HJ[])
+    } catch { /* privat */ }
+    return new Set([aktuell])
+  })
+  const umschalten = (h: HJ) => {
+    const neu = new Set(offen)
+    if (neu.has(h)) neu.delete(h)
+    else neu.add(h)
+    setOffen(neu)
+    try { localStorage.setItem(schluessel, [...neu].join(',')) } catch { /* privat */ }
+  }
+  return [offen, umschalten]
+}
+
+export function Tabelle({ lg, aktuell }: { lg: Lerngruppe; aktuell: HJ }) {
   const q = useDaten()
   const { oeffnen } = useBlatt()
+  const [offen, umschalten] = useOffen(lg.id, aktuell)
   const regeln = q.regeln(lg)
   const schueler = q.schueler(lg.id)
   const kats = q.kategorien(lg.id)
   const summe = kats.reduce((s, k) => s + k.gewicht, 0)
 
-  const spalten: Spalte[] = []
-  for (const k of kats) {
-    for (const l of q.leistungen(lg.id, hj, k.id)) spalten.push({ art: 'leistung', l })
-    spalten.push({ art: 'kategorie', k })
-  }
-  for (const l of q.leistungen(lg.id, hj, null)) spalten.push({ art: 'leistung', l })
-  spalten.push({ art: 'gesamt' }, { art: 'zeugnis' })
+  const gruppen: { hj: HJ; spalten: Spalte[] }[] = ([1, 2] as HJ[]).map((hj) => {
+    const sp: Spalte[] = []
+    if (offen.has(hj)) {
+      for (const k of kats) {
+        const ls = q.leistungen(lg.id, hj, k.id)
+        for (const l of ls) sp.push({ art: 'leistung', l, hj })
+        if (ls.length) sp.push({ art: 'kategorie', k, hj })
+      }
+      for (const l of q.leistungen(lg.id, hj, null)) sp.push({ art: 'leistung', l, hj })
+      if (!sp.length) sp.push({ art: 'leer', hj })
+      sp.push({ art: 'gesamt', hj })
+    }
+    sp.push({ art: 'zeugnis', hj })
+    if (hj === 2) sp[0].grenze = true
+    return { hj, spalten: sp }
+  })
+  const spalten = gruppen.flatMap((g) => g.spalten)
 
   if (schueler.length === 0) {
     return (
@@ -38,18 +79,34 @@ export function Tabelle({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
         <button className="knopf primaer" onClick={() => oeffnen(<SchuelerHinzufuegen lg={lg} />)}>Schüler hinzufügen</button></div>
     )
   }
-  const erg = new Map<string, Ergebnis>(schueler.map((s) => [s.id, q.ergebnis(lg, s, hj)]))
-  const keineLeistung = q.leistungen(lg.id, hj).length === 0
+  const erg = new Map<string, Ergebnis>()
+  for (const hj of [1, 2] as HJ[]) for (const s of schueler) erg.set(`${hj}|${s.id}`, q.ergebnis(lg, s, hj))
+  const e = (hj: HJ, s: Schueler) => erg.get(`${hj}|${s.id}`)!
+  const zuWenig = q.zuWenigNoten(lg, aktuell)
+  const mindest = q.mindestNoten(lg)
+
+  /** Werte einer Schnitt-Spalte für alle Schüler */
+  const spaltenwerte = (sp: Spalte): (number | undefined)[] => schueler.map((s) => {
+    const r = e(sp.hj, s)
+    if (sp.art === 'kategorie') return r.kategorien.find((k) => k.id === sp.k.id)?.schnitt
+    if (sp.art === 'gesamt') return r.berechneterSchnitt
+    if (sp.art === 'zeugnis') return r.zeugnisnote
+    return undefined
+  })
+  const spiegel = (sp: Spalte, titel: string, untertitel: string) =>
+    oeffnen(<SpiegelBlatt titel={titel} untertitel={untertitel} werte={zahlen(spaltenwerte(sp))} regeln={regeln} />)
+
+  const kl = (sp: Spalte, basis = '') => [basis, sp.grenze ? 'hj-grenze' : ''].filter(Boolean).join(' ')
 
   const kopf = (sp: Spalte) => {
     switch (sp.art) {
       case 'leistung': {
         const l = sp.l
         return (
-          <th key={l.id}>
+          <th key={l.id} className={kl(sp)}>
             <div className={'kopfzelle' + (l.geplant ? ' geplant' : '')}>
               {l.geplant && <span className="sehrklein" style={{ color: 'var(--orange)', fontWeight: 600 }}>geplant</span>}
-              <button className="link t" style={{ color: 'var(--text)', textAlign: 'center' }} onClick={() => oeffnen(<LeistungDetail id={l.id} />)}>{l.titel}</button>
+              <button className="link t kopf-link" title="Notenspiegel" onClick={() => oeffnen(<LeistungSpiegel id={l.id} />)}>{l.titel}</button>
               <span className="sehrklein">{kurzDatum(l.datum)}{l.art === 'punkte' ? ` · /${zahlText(l.maxPunkte)}` : ''}</span>
               <button className="gewicht-chip" title="Gewicht ändern" onClick={() => oeffnen(<GewichtBlatt id={l.id} />)}>×{zahlText(l.gewicht)}</button>
               {!l.kategorieId && <span className="sehrklein" style={{ color: 'var(--rot)' }}>ohne Kategorie</span>}
@@ -59,21 +116,44 @@ export function Tabelle({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
       }
       case 'kategorie':
         return (
-          <th key={sp.k.id} className="schnitt-spalte">
-            <div className="kopfzelle"><strong style={{ fontSize: 15 }}>Ø</strong><span className="t">{sp.k.name}</span>
-              <span className="sehrklein">{summe > 0 ? `${Math.round((sp.k.gewicht / summe) * 100)} %` : ''}</span></div>
+          <th key={`${sp.hj}k${sp.k.id}`} className={kl(sp, 'schnitt-spalte')}>
+            <button className="kopfzelle kopf-link" title="Notenspiegel"
+              onClick={() => spiegel(sp, `Ø ${sp.k.name}`, `${sp.hj}. Halbjahr · Schnitte der Kategorie je Schüler`)}>
+              <strong style={{ fontSize: 15 }}>Ø</strong><span className="t">{sp.k.name}</span>
+              <span className="sehrklein">{summe > 0 ? `${Math.round((sp.k.gewicht / summe) * 100)} %` : ''}</span>
+            </button>
           </th>
         )
       case 'gesamt':
-        return <th key="g" className="schnitt-spalte"><div className="kopfzelle"><span className="t">Schnitt</span><span className="sehrklein">ungerundet</span></div></th>
+        return (
+          <th key={`${sp.hj}g`} className={kl(sp, 'schnitt-spalte')}>
+            <button className="kopfzelle kopf-link" title="Notenspiegel" onClick={() => spiegel(sp, 'Schnitt (ungerundet)', `${sp.hj}. Halbjahr`)}>
+              <span className="t">Schnitt</span><span className="sehrklein">ungerundet</span>
+            </button>
+          </th>
+        )
       case 'zeugnis':
-        return <th key="z" className="schnitt-spalte stark"><div className="kopfzelle"><span className="t">Zeugnis</span><span className="sehrklein">{hj}. HJ</span></div></th>
+        return (
+          <th key={`${sp.hj}z`} className={kl(sp, 'schnitt-spalte stark')}>
+            <button className="kopfzelle kopf-link" title="Notenspiegel" onClick={() => spiegel(sp, `Zeugnisnoten ${sp.hj}. Halbjahr`, 'inklusive überschriebener Zeugnisnoten')}>
+              <span className="t">Zeugnis</span><span className="sehrklein">{sp.hj}. HJ</span>
+            </button>
+          </th>
+        )
+      case 'leer':
+        return (
+          <th key={`${sp.hj}leer`} className={kl(sp)}>
+            <button className="kopfzelle kopf-link" onClick={() => oeffnen(<LeistungFormular lg={lg} hj={sp.hj} />)}>
+              <span style={{ fontSize: 20, color: 'var(--akzent)' }}>＋</span><span className="sehrklein">erste Leistung</span>
+            </button>
+          </th>
+        )
     }
   }
 
   const zelle = (sp: Spalte, s: Schueler) => {
-    const e = erg.get(s.id)!
-    const detail = () => oeffnen(<SchuelerDetail id={s.id} hj={hj} />)
+    const r = e(sp.hj, s)
+    const detail = () => oeffnen(<SchuelerDetail id={s.id} hj={sp.hj} />)
     switch (sp.art) {
       case 'leistung': {
         const l = sp.l
@@ -89,53 +169,59 @@ export function Tabelle({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
             {ein.kommentar && <span style={{ position: 'absolute', top: 4, right: 6, fontSize: 8 }} aria-label="Kommentar">💬</span>}
           </>
         )
-        return <td key={l.id}><button className="zelle" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>{inhalt}</button></td>
+        return <td key={l.id} className={kl(sp)}><button className="zelle" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>{inhalt}</button></td>
       }
       case 'kategorie': {
-        const k = e.kategorien.find((x) => x.id === sp.k.id)
-        return <td key={sp.k.id} className="schnitt-spalte"><button className="zelle" onClick={detail}><Note wert={k?.schnitt} regeln={regeln} dezimal markiert={k?.ueberschreibung != null} /></button></td>
+        const k = r.kategorien.find((x) => x.id === sp.k.id)
+        return <td key={`${sp.hj}k${sp.k.id}`} className={kl(sp, 'schnitt-spalte')}><button className="zelle" onClick={detail}><Note wert={k?.schnitt} regeln={regeln} dezimal markiert={k?.ueberschreibung != null} /></button></td>
       }
       case 'gesamt':
-        return <td key="g" className="schnitt-spalte"><button className="zelle" onClick={detail}><Note wert={e.berechneterSchnitt} regeln={regeln} dezimal /></button></td>
+        return <td key={`${sp.hj}g`} className={kl(sp, 'schnitt-spalte')}><button className="zelle" onClick={detail}><Note wert={r.berechneterSchnitt} regeln={regeln} dezimal /></button></td>
       case 'zeugnis':
-        return <td key="z" className="schnitt-spalte stark"><button className="zelle" onClick={detail}><Note wert={e.zeugnisnote} regeln={regeln} gross markiert={e.ueberschriebeneZeugnisnote != null} /></button></td>
+        return <td key={`${sp.hj}z`} className={kl(sp, 'schnitt-spalte stark')}><button className="zelle" onClick={detail}><Note wert={r.zeugnisnote} regeln={regeln} gross markiert={r.ueberschriebeneZeugnisnote != null} /></button></td>
+      case 'leer':
+        return <td key={`${sp.hj}leer`} className={kl(sp)}><div className="zelle" /></td>
     }
   }
 
   const fuss = (sp: Spalte) => {
-    let w: number | undefined
-    if (sp.art === 'leistung') w = q.klassenschnitt(sp.l, lg)
-    else if (sp.art === 'kategorie') w = mittel(schueler.map((s) => erg.get(s.id)!.kategorien.find((k) => k.id === sp.k.id)?.schnitt))
-    else if (sp.art === 'gesamt') w = mittel(schueler.map((s) => erg.get(s.id)!.berechneterSchnitt))
-    else w = mittel(schueler.map((s) => erg.get(s.id)!.zeugnisnote))
-    const key = sp.art === 'leistung' ? sp.l.id : sp.art === 'kategorie' ? sp.k.id : sp.art
-    return <td key={key} className={sp.art !== 'leistung' ? 'schnitt-spalte' : ''} style={{ height: 40, fontSize: 13 }}><Note wert={w} regeln={regeln} dezimal /></td>
+    const w = sp.art === 'leistung' ? q.klassenschnitt(sp.l, lg) : sp.art === 'leer' ? undefined : mittel(spaltenwerte(sp))
+    const key = sp.art === 'leistung' ? sp.l.id : sp.art === 'kategorie' ? `${sp.hj}k${sp.k.id}` : `${sp.hj}${sp.art}`
+    const basis = sp.art !== 'leistung' && sp.art !== 'leer' ? 'schnitt-spalte' : ''
+    return <td key={key} className={kl(sp, basis)} style={{ height: 40, fontSize: 13 }}><Note wert={w} regeln={regeln} dezimal /></td>
   }
-
-  const zuWenig = q.zuWenigNoten(lg, hj)
-  const mindest = q.mindestNoten(lg)
 
   return (
     <div className="tabelle-wrap">
       <table className="noten">
         <thead>
-          <tr>
-            <th className="namen" style={{ minWidth: 150, textAlign: 'left', padding: '0 10px 8px' }}>
+          <tr className="hj-zeile">
+            <th className="namen" rowSpan={2} style={{ minWidth: 150, textAlign: 'left', padding: '0 10px 8px', verticalAlign: 'bottom' }}>
               <span className="sehrklein">{schueler.length} Schüler</span>
             </th>
-            {spalten.map(kopf)}
+            {gruppen.map((g) => (
+              <th key={g.hj} colSpan={g.spalten.length} className={'hj-kopf' + (g.hj === 2 ? ' hj-grenze' : '') + (offen.has(g.hj) ? ' offen' : '')}>
+                <button className="hj-knopf" onClick={() => umschalten(g.hj)} aria-expanded={offen.has(g.hj)}
+                  title={offen.has(g.hj) ? 'Zuklappen' : 'Aufklappen'}>
+                  <span className="pfeil">{offen.has(g.hj) ? '▾' : '▸'}</span>
+                  {offen.has(g.hj) ? `${g.hj}. Halbjahr` : `${g.hj}. HJ`}
+                  {g.hj === aktuell && offen.has(g.hj) && <span className="sehrklein aktuell">aktuell</span>}
+                </button>
+              </th>
+            ))}
           </tr>
+          <tr>{spalten.map(kopf)}</tr>
         </thead>
         <tbody>
           {schueler.map((s) => (
             <tr key={s.id}>
               <td className="namen">
-                <button className="namenszelle" onClick={() => oeffnen(<SchuelerDetail id={s.id} hj={hj} />)}>
+                <button className="namenszelle" onClick={() => oeffnen(<SchuelerDetail id={s.id} hj={aktuell} />)}>
                   <Avatar s={s} groesse={30} />
                   <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                     <strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{s.nachname}</strong>
                     <span className="sehrklein" style={{ whiteSpace: 'nowrap' }}>{s.vorname}
-                      {zuWenig[s.id] != null && <span className="zu-wenig" title={`Erst ${zuWenig[s.id]} von mindestens ${mindest} Noten`}>⚠︎ {zuWenig[s.id]}/{mindest}</span>}
+                      {zuWenig[s.id] != null && <span className="zu-wenig" title={`Erst ${zuWenig[s.id]} von mindestens ${mindest} Noten im ${aktuell}. Halbjahr`}>⚠︎ {zuWenig[s.id]}/{mindest}</span>}
                     </span>
                   </span>
                 </button>
@@ -149,11 +235,6 @@ export function Tabelle({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
           </tr>
         </tbody>
       </table>
-      {keineLeistung && (
-        <div style={{ padding: 20, textAlign: 'center' }}>
-          <button className="knopf primaer" onClick={() => oeffnen(<LeistungFormular lg={lg} hj={hj} />)}>＋ Erste Leistung im {hj}. Halbjahr</button>
-        </div>
-      )}
     </div>
   )
 }

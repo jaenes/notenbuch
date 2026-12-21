@@ -5,8 +5,8 @@ import { Avatar, Blatt, Gruppe, Note, Schalter, Segment, ZahlFeld, Zeile, bestae
 import { anzeige, leseZahl, parseNote, zahlText, type Rechenregeln } from '../kern/notenformat'
 import { mindestpunkte, sortiert, standardSchluessel, strengerSchluessel, type Notenschluessel } from '../kern/schluessel'
 import { heuteISO } from '../kern/notenschluss'
-import { runden } from '../kern/rechner'
 import { eintragSetzen } from './eintrag'
+import { SpiegelTabelle } from './notenspiegel'
 
 // ---------- Gewicht schnell ändern ----------
 
@@ -62,7 +62,7 @@ export function LeistungDetail({ id }: { id: string }) {
         {l.quelle && <Zeile label="Importiert aus"><span className="klein">{l.quelle}</span></Zeile>}
         {l.geplant && <Zeile><button className="link" onClick={() => store.aendern(l, { geplant: false })}>Als geschrieben markieren</button></Zeile>}
       </Gruppe>
-      {!l.geplant && <Notenspiegel l={l} lg={lg} />}
+      {!l.geplant && <SpiegelTabelle werte={q.eintraegeVon(l.id).filter((e) => e.status === 'gewertet').map((e) => q.wirksamerWert(e, l, lg)).filter((w): w is number => w != null)} regeln={regeln} />}
       <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : 'Noten erfassen'}
         unter={l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „f“ = fehlt, „ng“ = nicht gewertet. Enter springt weiter.'
           : 'Eingabe wie „2+“, „2-“, „2,3“, „1-2“ bzw. Notenpunkte. „f“ = fehlt, „ng“ = nicht gewertet. Enter springt weiter.'}>
@@ -118,26 +118,6 @@ function ErfassungsZeile({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schuele
           felder[felder.indexOf(ev.currentTarget) + 1]?.focus()
         }} />
     </div>
-  )
-}
-
-function Notenspiegel({ l, lg }: { l: Leistung; lg: Lerngruppe }) {
-  const q = useDaten()
-  const regeln = q.regeln(lg)
-  const werte = q.eintraegeVon(l.id).filter((e) => e.status === 'gewertet').map((e) => q.wirksamerWert(e, l, lg)).filter((w): w is number => w != null)
-  const stufen: [string, number][] = regeln.skala === 'note1bis6'
-    ? [1, 2, 3, 4, 5, 6].map((g) => [String(g), werte.filter((w) => runden(w, { ...regeln, rundungsgrenze: 0.5 }) === g).length])
-    : ([[13, 15, '15–13'], [10, 12, '12–10'], [7, 9, '9–7'], [4, 6, '6–4'], [1, 3, '3–1'], [0, 0, '0']] as const)
-      .map(([a, b, n]) => [n, werte.filter((w) => Math.round(w) >= a && Math.round(w) <= b).length])
-  const max = Math.max(1, ...stufen.map((s) => s[1]))
-  return (
-    <Gruppe titel={`Notenspiegel (${werte.length} Noten)`}>
-      <div className="balken">
-        {stufen.map(([n, c]) => (
-          <div key={n}><span>{c}</span><div className="b" style={{ height: Math.max(3, (c / max) * 70) }} /><span className="sehrklein">{n}</span></div>
-        ))}
-      </div>
-    </Gruppe>
   )
 }
 

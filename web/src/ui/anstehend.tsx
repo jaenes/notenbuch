@@ -1,5 +1,6 @@
 import { useDaten } from '../daten/store'
-import { Gruppe, useBlatt } from './basis'
+import { useState } from 'react'
+import { Gruppe, Segment, useBlatt } from './basis'
 import { tageBis, heuteISO, kurzDatum, type Punkt } from '../kern/notenschluss'
 import type { Lerngruppe, Schuljahr } from '../daten/modell'
 import { geheZu } from '../App'
@@ -110,13 +111,15 @@ export function Countdown({ sj, hj }: { sj: Schuljahr; hj: 1 | 2 }) {
   )
 }
 
-export function AnstehendTab({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
+export function AnstehendTab({ lg, aktuell }: { lg: Lerngruppe; aktuell: 1 | 2 }) {
   const q = useDaten()
+  const [hj, setHj] = useState<1 | 2>(aktuell)
   const { oeffnen } = useBlatt()
   const sj = q.get<Schuljahr>(lg.schuljahrId)
   const geplant = q.leistungen(lg.id, hj).filter((l) => l.geplant)
   return (
     <div className="seite">
+      <div style={{ marginBottom: 12 }}><Segment breit werte={[[1, '1. Halbjahr'], [2, '2. Halbjahr']]} wert={hj} setze={setHj} /></div>
       {sj && (
         <Gruppe>
           <Countdown sj={sj} hj={hj} />

@@ -5,6 +5,7 @@ import { skalaName, zahlText, type Notenskala } from '../kern/notenformat'
 import { runden } from '../kern/rechner'
 import { geheZu } from '../App'
 import { GewichtBlatt } from './leistung'
+import { SymbolWahl } from './symbol'
 
 export function Gewichtung({ lg }: { lg: Lerngruppe }) {
   const q = useDaten()
@@ -58,6 +59,18 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
         <Schalter label="2. Halbjahr = Jahresnote (beide Halbjahre)" wert={lg.jahresnoteAusBeidenHalbjahren} setze={(b) => setze({ jahresnoteAusBeidenHalbjahren: b })} />
       </Gruppe>
 
+      <Gruppe titel="Zusatzfunktionen" unter={lg.prozessnoten
+        ? 'Im ＋-Menü gibt es jetzt den Import aus HeLP Desk. Ausschalten blendet ihn wieder aus – vorhandene Prozessnoten bleiben erhalten und zählen weiter.'
+        : 'Prozessnoten aus HeLP Desk sind ausgeschaltet. Einschalten zeigt den Import im ＋-Menü.'}>
+        <Schalter label="Prozessnoten (HeLP Desk)" wert={!!lg.prozessnoten} setze={(an) => {
+          setze({ prozessnoten: an })
+          if (an && !kats.some((k) => /prozess/i.test(k.name)) &&
+            bestaetigen('Kategorie „Prozessnoten“ mit 20 % Anteil anlegen? Das Gewicht kannst du danach oben ändern.')) {
+            store.anlegen<Kategorie>({ typ: 'kategorie', lerngruppeId: lg.id, name: 'Prozessnoten', gewicht: summe > 0 ? summe / 4 : 1, sortierung: kats.length })
+          }
+        }} />
+      </Gruppe>
+
       <Gruppe titel="Mindestanzahl Noten" unter="Wer bis zum Notenschluss weniger Noten hat, erscheint unter „Anstehend“ und ist in der Tabelle markiert. Schüler mit überschriebener Zeugnisnote zählen nicht. 0 schaltet die Warnung aus.">
         <Zeile label="Noten pro Halbjahr mindestens">
           <select value={q.mindestNoten(lg)} onChange={(e) => setze({ mindestNoten: Number(e.target.value) })}>
@@ -93,6 +106,8 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
             ))}
           </span>
         </Zeile>
+        <Zeile label="Symbol"><span style={{ fontSize: 22 }}>{lg.symbol ?? '–'}</span></Zeile>
+        <SymbolWahl wert={lg.symbol} setze={(sym) => setze({ symbol: sym })} />
         <Zeile><button className="link" style={{ color: 'var(--rot)' }} onClick={() => {
           if (bestaetigen(`Lerngruppe „${lg.name}“ mit allen Schülern und Noten löschen?`)) { store.loeschen(lg.id); geheZu({ seite: 'start' }) }
         }}>Lerngruppe löschen</button></Zeile>
