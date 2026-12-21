@@ -55,6 +55,7 @@ function Anmelden() {
   const [pw, setPw] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
   const [laeuft, setLaeuft] = useState(false)
+  const [zeigen, setZeigen] = useState(false)
   const los = async (neu: boolean) => {
     setLaeuft(true); setFehler(null)
     try { setFehler(await anmelden(email.trim(), pw, neu)) } catch (e) { setFehler(fehlerText(e instanceof Error ? e.message : String(e))) }
@@ -62,8 +63,12 @@ function Anmelden() {
   }
   return (
     <Gruppe titel="Anmelden" unter="Auf weiteren Geräten (z. B. iPad) einfach „Anmelden“ – mit derselben E-Mail und demselben Konto-Passwort. Es kommt dabei keine Mail. „Konto anlegen“ nur ein einziges Mal beim allerersten Gerät.">
-      <Zeile><input className="links" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-Mail" /></Zeile>
-      <Zeile><input className="links" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Passwort fürs Konto (mind. 6 Zeichen)" /></Zeile>
+      <Zeile><input className="links" type="email" autoComplete="username" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-Mail" /></Zeile>
+      <Zeile>
+        <input className="links" type={zeigen ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+          value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Konto-Passwort (mind. 6 Zeichen)" />
+        <button type="button" className="link" onClick={() => setZeigen(!zeigen)} aria-label="Passwort anzeigen">{zeigen ? '🙈 verbergen' : '👁 anzeigen'}</button>
+      </Zeile>
       {fehler && <div className="hinweis" style={{ color: 'var(--orange)' }}>{fehler}
         {/bestätig/i.test(fehler) && email && <> <button className="link" onClick={async () => setFehler(await bestaetigungErneutSenden(email.trim()))}>Bestätigungs-Mail erneut senden</button></>}
       </div>}
