@@ -1,7 +1,7 @@
 import type { Notenskala } from '../kern/notenformat'
 import type { Notenschluessel, Rundung } from '../kern/schluessel'
 import type { VorlageStufe } from '../kern/vorlagen'
-import type { RasterDef, RasterWahl } from '../kern/raster'
+import type { RasterDef, RasterTeam, RasterWahl } from '../kern/raster'
 import type { Eintragsstatus } from '../kern/rechner'
 import type { Ferien } from '../kern/schultage'
 
@@ -95,6 +95,10 @@ export interface Leistung extends Basis {
   rundung?: Rundung
   /** Bewertungsraster (Kopie zum Zeitpunkt des Anlegens – spätere Änderungen an der Vorlage ändern alte Noten nicht) */
   raster?: RasterDef
+  /** weitere Raster in derselben Spalte (z. B. andere Methode je Schüler); Nr. 1 = weitereRaster[0] */
+  weitereRaster?: RasterDef[]
+  /** Teams: Teamkriterien einmal für alle, Einzelkriterien je Schüler */
+  teams?: RasterTeam[]
   quelle: string
   notiz: string
 }
@@ -113,6 +117,8 @@ export interface Eintrag extends Basis {
   rasterWahl?: RasterWahl
   /** Raster bei Notenpunkten: genaue Punkte je Kriterium (sonst Mitte der Stufe) */
   rasterPunkte?: (number | null)[]
+  /** welches Raster der Spalte (fehlt = 0, das Standardraster) */
+  rasterNr?: number
   kommentar: string
 }
 

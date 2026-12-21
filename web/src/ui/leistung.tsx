@@ -9,6 +9,8 @@ import { SchluesselTabelle, VorlagenAuswahl } from './notenschluessel'
 import { heuteISO } from '../kern/notenschluss'
 import { EintragBlatt, eintragSetzen } from './eintrag'
 import { RasterAnsicht, RasterBlatt } from './raster'
+import { TeamListe } from './teams'
+import { rasterListe, wirksam } from '../daten/rasterbewertung'
 import type { RasterDef } from '../kern/raster'
 import { StatusMarke } from './statusmarke'
 import { statusKurz, zaehlt, type Eintragsstatus } from '../kern/rechner'
@@ -72,6 +74,7 @@ export function LeistungDetail({ id }: { id: string }) {
       {l.art === 'raster' && l.raster && (
         <details className="raster-info"><summary>Raster: <strong>{l.raster.name}</strong> · {l.raster.kriterien.length} Kriterien</summary><RasterAnsicht r={l.raster} /></details>
       )}
+      {l.art === 'raster' && l.raster && <TeamListe l={l} lg={lg} />}
       <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : l.art === 'raster' ? 'Bewerten' : 'Noten erfassen'}
         unter={l.art === 'raster' ? 'Schüler antippen und die Stufen je Kriterium anklicken. Fehlen (entschuldigt, NF6/NF00, NF) stellst du dort oben ein.' : l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'
           : 'Eingabe wie „2+“, „2-“, „2,3“, „1-2“ bzw. Notenpunkte. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'}>
@@ -124,12 +127,16 @@ function ErfassungsZeile({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schuele
     else eintragSetzen(l.id, s.id, { status: 'gewertet', wert: parseNote(t, regeln), ...nt })
   }
   if (l.art === 'raster') {
-    const n = e?.rasterWahl?.filter((w) => w != null).length ?? 0
     return (
       <div className="zeile klickbar" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>
         <Avatar s={s} groesse={28} />
         <div className="label">{s.vorname} {s.nachname}
-          {n > 0 && l.raster && n < l.raster.kriterien.length && <div className="sehrklein">{n} von {l.raster.kriterien.length} Kriterien</div>}</div>
+          {(() => {
+            const w = wirksam(l, s.id, e)
+            const n = w.wahl.filter((x) => x != null).length
+            const teile = [w.team ? `👥 ${w.team.name}` : '', rasterListe(l).length > 1 ? w.r.name : '', n > 0 && n < w.r.kriterien.length ? `${n}/${w.r.kriterien.length} Kriterien` : ''].filter(Boolean)
+            return teile.length ? <div className="sehrklein">{teile.join(' · ')}</div> : null
+          })()}</div>
         {e && <StatusMarke e={e} regeln={regeln} />}
         {e?.status === 'gewertet' && <Note wert={q.wirksamerWert(e, l, lg)} regeln={regeln} markiert={e.ueberschreibung != null} />}
         <span className="link">{e?.status === 'gewertet' && e.wert != null ? 'Ändern' : 'Bewerten'} ›</span>

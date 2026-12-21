@@ -23,6 +23,39 @@ export interface RasterKriterium {
   gewicht: number
   /** 6 Beschreibungen, Sehr gut … Ungenügend (dürfen leer sein) */
   stufen: string[]
+  /** Team- oder Einzelkriterium (fehlt: aus dem Titel erraten wie in der Methodenbox) */
+  ebene?: Ebene
+}
+
+export type Ebene = 'gruppe' | 'einzeln'
+const EINZELN_MUSTER = /vortrag|verbal|kooperation|teamarbeit|zusammenarbeit|auftreten|kolloquium|rückfragen/i
+/** Team- oder Einzelkriterium – Kriterien wie „Verbales Verhalten“ oder „Vortrag“ betreffen nur Einzelne */
+export const ebeneVon = (k: Pick<RasterKriterium, 'titel' | 'ebene'>): Ebene => k.ebene ?? (EINZELN_MUSTER.test(k.titel) ? 'einzeln' : 'gruppe')
+
+/** Team einer Raster-Leistung: Teamkriterien werden einmal für alle bewertet */
+export interface RasterTeam {
+  id: string
+  name: string
+  mitglieder: string[]
+  /** welches Raster der Spalte (0 = Standardraster) */
+  rasterNr: number
+  wahl: RasterWahl
+  punkte: (number | null)[]
+}
+
+/**
+ * Wirksame Auswahl eines Teammitglieds (wie in der Methodenbox): eigene Wahl zuerst –
+ * bei Teamkriterien ist sie eine bewusste Abweichung –, sonst der Teamwert für Teamkriterien.
+ */
+export function wirksameWahl(r: RasterDef, eigene: RasterWahl = [], eigenePunkte: (number | null)[] = [], team?: Pick<RasterTeam, 'wahl' | 'punkte'>) {
+  const wahl: RasterWahl = [], punkte: (number | null)[] = [], art: ('eigen' | 'abweichend' | 'team' | null)[] = []
+  r.kriterien.forEach((k, i) => {
+    const g = ebeneVon(k) === 'gruppe'
+    if (eigene[i] != null) { wahl[i] = eigene[i]; punkte[i] = eigenePunkte[i] ?? null; art[i] = g && team ? 'abweichend' : 'eigen' }
+    else if (g && team && team.wahl[i] != null) { wahl[i] = team.wahl[i]; punkte[i] = team.punkte[i] ?? null; art[i] = 'team' }
+    else { wahl[i] = null; punkte[i] = null; art[i] = null }
+  })
+  return { wahl, punkte, art }
 }
 export interface RasterDef {
   name: string
@@ -95,6 +128,7 @@ export function ausMethodenbox(m: MbMethode, fach: MbFach[]): RasterDef | null {
       bereich: k.ref ? 'fach' : String(k.bereich || 'methode'),
       gewicht: Number(k.gewicht) || 1,
       stufen: Array.from({ length: 6 }, (_, j) => stufen[j] ?? ''),
+      ...((k as { ebene?: unknown }).ebene === 'einzeln' || (k as { ebene?: unknown }).ebene === 'gruppe' ? { ebene: (k as { ebene: Ebene }).ebene } : {}),
     }
   })
   const bereichIds = [...new Set([...Object.keys(m.raster.gewichte), ...kriterien.map((k) => k.bereich)])]
@@ -121,6 +155,7 @@ Regeln:
 - Bereiche mit Prozentanteil an der Gesamtnote; die Prozente der Bereiche ergeben zusammen 100.
 - „gewicht“ ist das relative Gewicht des Kriteriums innerhalb seines Bereichs (1 = normal, 2 = doppelt).
 - 3 bis 8 Kriterien insgesamt.
+- „ebene“: "gruppe" für Kriterien, die bei Teamarbeit für das ganze Team gelten (z. B. Inhalt, Gestaltung), "einzeln" für Kriterien, die jede Person einzeln betreffen (z. B. Vortrag, verbales Verhalten, Rückfragen).
 
 Format (genau so):
 {
@@ -134,6 +169,7 @@ Format (genau so):
       "titel": "Fachliche Richtigkeit",
       "bereich": "fach",
       "gewicht": 2,
+      "ebene": "gruppe",
       "stufen": ["…", "…", "…", "…", "…", "…"]
     }
   ]
@@ -177,7 +213,8 @@ export function rasterAusJson(eingabe: string): RasterImport {
       const passt = bereiche.find((b) => b.id === bereich || b.name.toLowerCase() === bereich.toLowerCase())
       if (passt) bereich = passt.id
       else bereiche.push({ id: bereich, name: BEREICH_NAME[bereich] ?? bereich, prozent: 0 })
-      kriterien.push({ id: `k${i + 1}`, titel, bereich, gewicht: Number(kr.gewicht) > 0 ? Number(kr.gewicht) : 1, stufen: Array.from({ length: 6 }, (_, j) => stufen[j] ?? '') })
+      kriterien.push({ id: `k${i + 1}`, titel, bereich, gewicht: Number(kr.gewicht) > 0 ? Number(kr.gewicht) : 1, stufen: Array.from({ length: 6 }, (_, j) => stufen[j] ?? ''),
+        ...(/^(einzeln|einzel|individuell)$/i.test(String(kr.ebene ?? '')) ? { ebene: 'einzeln' as const } : /^(gruppe|team)$/i.test(String(kr.ebene ?? '')) ? { ebene: 'gruppe' as const } : {}) })
     }
     const summe = bereiche.reduce((s, b) => s + b.prozent, 0)
     if (Math.abs(summe - 100) > 0.01) return { ok: false, fehler: `${wo}Die Bereiche ergeben ${summe} % statt 100 %.` }
@@ -187,7 +224,7 @@ export function rasterAusJson(eingabe: string): RasterImport {
 }
 
 /** Raster als JSON (zum Weitergeben an Kolleg:innen) */
-export const rasterAlsJson = (r: RasterDef) => JSON.stringify({ name: r.name, bereiche: r.bereiche, kriterien: r.kriterien.map(({ titel, bereich, gewicht, stufen }) => ({ titel, bereich, gewicht, stufen })) }, null, 2)
+export const rasterAlsJson = (r: RasterDef) => JSON.stringify({ name: r.name, bereiche: r.bereiche, kriterien: r.kriterien.map((k) => ({ titel: k.titel, bereich: k.bereich, gewicht: k.gewicht, ebene: ebeneVon(k), stufen: k.stufen })) }, null, 2)
 
 // ---------- Übergabe aus der Methodenbox: #/uebernahme/<base64url-JSON> ----------
 // { v: 1, quelle: 'methodenbox', methode, titel?, gruppe?, datum?, skala: 'note' | 'mss',

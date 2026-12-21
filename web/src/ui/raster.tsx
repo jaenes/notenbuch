@@ -3,7 +3,7 @@ import { store, useDaten } from '../daten/store'
 import type { Rastervorlage } from '../daten/modell'
 import { Blatt, Gruppe, ZahlFeld, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
 import { zahlText, dezimal, type Notenskala } from '../kern/notenformat'
-import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, STUFEN, anteile, leeresRaster, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
+import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, ebeneVon, type Ebene, STUFEN, anteile, leeresRaster, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
 import { METHODENBOX_URL, methodenboxRasterUebernehmen } from '../daten/methodenbox'
 
 const ohneBasis = (v: Rastervorlage): RasterDef => ({ name: v.name, quelle: v.quelle, methodeId: v.methodeId, bereiche: v.bereiche, kriterien: v.kriterien })
@@ -108,6 +108,8 @@ export function RasterEditor({ vorlage, neu, kopieVon }: { vorlage?: Rastervorla
               <select value={k.bereich} onChange={(e) => setzeK(i, { bereich: e.target.value })}>
                 {r.bereiche.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
+              <button className={`ebene-knopf ${ebeneVon(k)}`} title="Bei Teamarbeit: gilt für das ganze Team oder je Person"
+                onClick={() => setzeK(i, { ebene: ebeneVon(k) === 'gruppe' ? 'einzeln' : 'gruppe' })}>{ebeneVon(k) === 'gruppe' ? '👥 Team' : '👤 Einzeln'}</button>
               <span className="klein" style={{ flex: 1, textAlign: 'right' }}>Gewicht</span>
               <ZahlFeld wert={k.gewicht} setze={(g) => setzeK(i, { gewicht: g ?? 0 })} />
               <button className="link sehrklein" onClick={() => setOffen(offen === i ? null : i)}>{offen === i ? 'Stufen zu' : 'Stufen'}</button>
@@ -147,7 +149,7 @@ export function RasterAnsicht({ r }: { r: RasterDef }) {
         <Gruppe key={b.id} titel={`${b.name} · ${zahlText(b.prozent)} %`}>
           {r.kriterien.map((k, i) => k.bereich !== b.id ? null : (
             <details key={k.id} className="raster-k">
-              <summary><span>{k.titel}</span><span className="sehrklein">{dezimal(a[i], 1)} %</span></summary>
+              <summary><span>{k.titel}<span className={`ebene-tag ${ebeneVon(k)}`}>{ebeneVon(k) === 'gruppe' ? '👥 Team' : '👤 Einzeln'}</span></span><span className="sehrklein">{dezimal(a[i], 1)} %</span></summary>
               <ol>{k.stufen.map((t, j) => <li key={j}><span className={`stufe-chip s${j + 1}`}>{j + 1}</span>{t || <span className="sehrklein">{STUFEN[j].name}</span>}</li>)}</ol>
             </details>
           ))}
@@ -159,48 +161,75 @@ export function RasterAnsicht({ r }: { r: RasterDef }) {
 
 // ---------- Bewerten ----------
 
-/** Kriterien anklicken; ein zweiter Klick auf dieselbe Stufe nimmt die Wahl zurück. */
-export function RasterBewertung({ r, wahl, punkte, skala, setze }: {
+/**
+ * Kriterien anklicken; ein zweiter Klick auf dieselbe Stufe nimmt die Wahl zurück.
+ * wahl/punkte = eigene Auswahl; anzeige = wirksame Auswahl (inkl. Teamwerten) mit Herkunft.
+ * nur: im Team-Blatt nur Teamkriterien bewertbar, Einzelkriterien ausgegraut.
+ */
+export function RasterBewertung({ r, wahl, punkte, skala, setze, anzeige, nur, ergebnis = true }: {
   r: RasterDef; wahl: RasterWahl; punkte: (number | null)[]; skala: Notenskala
   setze: (wahl: RasterWahl, punkte: (number | null)[]) => void
+  anzeige?: { wahl: RasterWahl; punkte: (number | null)[]; art: ('eigen' | 'abweichend' | 'team' | null)[] }
+  nur?: Ebene
+  ergebnis?: boolean
 }) {
   const a = anteile(r)
   const [text, setText] = useState<number | null>(null)
+  const w = anzeige?.wahl ?? wahl
+  const pk = anzeige?.punkte ?? punkte
+  const gesperrt = (k: RasterKriterium) => !!nur && ebeneVon(k) !== nur
+  const offen = r.kriterien.filter((k, i) => !gesperrt(k) && w[i] == null).length
   return (
     <div className="raster-bewertung">
-      {r.kriterien.map((k, i) => (
-        <div key={k.id} className="rb-zeile">
-          <div className="rb-kopf" onClick={() => setText(text === i ? null : i)}>
-            <span>{k.titel}</span>
-            <span className="sehrklein">{r.bereiche.find((b) => b.id === k.bereich)?.name} · {dezimal(a[i], 1)} %</span>
-          </div>
-          <div className="rb-stufen">
-            {STUFEN.map((st, j) => (
-              <button key={j} className={`rb-stufe s${j + 1}` + (wahl[i] === j ? ' an' : '')} title={k.stufen[j] || st.name}
-                onClick={() => {
-                  const w = [...wahl]; const p = [...punkte]
-                  w[i] = wahl[i] === j ? null : j; p[i] = null
-                  setze(w, p)
-                }}>
-                {skala === 'punkte15' ? (st.punkte[0] ? `${st.punkte[0]}–${st.punkte[1]}` : '0') : st.nr}
-              </button>
-            ))}
-          </div>
-          {skala === 'punkte15' && wahl[i] != null && wahl[i]! < 5 && (
-            <div className="rb-punkte">
-              {Array.from({ length: STUFEN[wahl[i]!].punkte[0] - STUFEN[wahl[i]!].punkte[1] + 1 }, (_, m) => STUFEN[wahl[i]!].punkte[0] - m).map((p) => (
-                <button key={p} className={'rb-p' + ((punkte[i] ?? punkteMitte(wahl[i]!)) === p ? ' an' : '')} onClick={() => { const pp = [...punkte]; pp[i] = p; setze(wahl, pp) }}>{p}</button>
-              ))}
+      {r.kriterien.map((k, i) => {
+        const art = anzeige?.art[i]
+        const zu = gesperrt(k)
+        return (
+          <div key={k.id} className={'rb-zeile' + (zu ? ' gesperrt' : '')}>
+            <div className="rb-kopf" onClick={() => setText(text === i ? null : i)}>
+              <span>{k.titel}
+                <span className={`ebene-tag ${ebeneVon(k)}`}>{ebeneVon(k) === 'gruppe' ? '👥 Team' : '👤 Einzeln'}</span>
+                {art === 'team' && <span className="ebene-tag info">vom Team</span>}
+                {art === 'abweichend' && <span className="ebene-tag warn">abweichend</span>}
+              </span>
+              <span className="sehrklein">{dezimal(a[i], 1)} %</span>
             </div>
-          )}
-          {text === i ? <ol className="rb-text">{k.stufen.map((t, j) => <li key={j} value={j + 1}>{t || STUFEN[j].name}</li>)}</ol>
-            : wahl[i] != null && k.stufen[wahl[i]!] ? <div className="rb-text">{k.stufen[wahl[i]!]}</div> : null}
+            {zu ? <div className="sehrklein">wird je Schüler bewertet</div> : <>
+              <div className="rb-stufen">
+                {STUFEN.map((st, j) => (
+                  <button key={j} className={`rb-stufe s${j + 1}` + (w[i] === j ? (art === 'team' ? ' an blass' : ' an') : '')} title={k.stufen[j] || st.name}
+                    onClick={() => {
+                      const ww = [...wahl]; const p = [...punkte]
+                      // Klick auf den Teamwert übernimmt nichts; Klick auf eigene Wahl nimmt sie zurück
+                      ww[i] = wahl[i] === j ? null : art === 'team' && w[i] === j ? null : j; p[i] = null
+                      setze(ww, p)
+                    }}>
+                    <span className="rb-nr">{skala === 'punkte15' ? (st.punkte[0] ? `${st.punkte[0]}–${st.punkte[1]}` : '0') : st.nr}</span>
+                    <span className="rb-name">{st.name}</span>
+                  </button>
+                ))}
+              </div>
+              {skala === 'punkte15' && w[i] != null && w[i]! < 5 && art !== 'team' && (
+                <div className="rb-punkte">
+                  {Array.from({ length: STUFEN[w[i]!].punkte[0] - STUFEN[w[i]!].punkte[1] + 1 }, (_, m) => STUFEN[w[i]!].punkte[0] - m).map((p) => (
+                    <button key={p} className={'rb-p' + ((pk[i] ?? punkteMitte(w[i]!)) === p ? ' an' : '')} onClick={() => { const pp = [...punkte]; pp[i] = p; setze(wahl, pp) }}>{p}</button>
+                  ))}
+                </div>
+              )}
+              {text === i ? <ol className="rb-text">{k.stufen.map((t, j) => <li key={j} value={j + 1}>{t || STUFEN[j].name}</li>)}</ol>
+                : w[i] != null && k.stufen[w[i]!] ? <div className="rb-text">{k.stufen[w[i]!]}</div> : null}
+              {art === 'abweichend' && <button className="link sehrklein" onClick={() => { const ww = [...wahl]; ww[i] = null; setze(ww, punkte) }}>Teamwert übernehmen</button>}
+            </>}
+          </div>
+        )
+      })}
+      {ergebnis && (
+        <div className="rb-ergebnis">
+          <span>Ergebnis</span>
+          <strong>{(() => { const n = rasterNote(r, w, skala, pk); return n == null ? '–' : skala === 'punkte15' ? `${n} P` : dezimal(n, 2) })()}</strong>
+          {offen > 0 && <span className="sehrklein">{offen} {offen === 1 ? 'Kriterium' : 'Kriterien'} offen – wird herausgerechnet</span>}
         </div>
-      ))}
-      <div className="rb-ergebnis">
-        Ergebnis: <strong>{(() => { const n = rasterNote(r, wahl, skala, punkte); return n == null ? '–' : skala === 'punkte15' ? `${n} Punkte` : dezimal(n, 2) })()}</strong>
-        {wahl.filter((w) => w != null).length < r.kriterien.length && <span className="sehrklein"> · {r.kriterien.length - wahl.filter((w) => w != null).length} Kriterien noch offen (werden herausgerechnet)</span>}
-      </div>
+      )}
     </div>
   )
 }

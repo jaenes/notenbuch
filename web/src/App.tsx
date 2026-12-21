@@ -121,7 +121,7 @@ function Seitenleiste({ route }: { route: Route }) {
   return (
     <nav className="seitenleiste" aria-label="Lerngruppen">
       <div className="sl-titel">
-        <h2>Notenbuch</h2>
+        <h2><span className="logo" aria-hidden>N</span>Notenbuch</h2>
         <button className="symbol" aria-label="Neues Schuljahr" title="Neues Schuljahr" onClick={() => oeffnen(<SchuljahrFormular />)}>＋</button>
       </div>
       <button className={'sl-eintrag' + (route.seite === 'anstehend' ? ' aktiv' : '')} onClick={() => geheZu({ seite: 'anstehend' })}>
@@ -152,13 +152,16 @@ function Seitenleiste({ route }: { route: Route }) {
         </div>
       ))}
       {schuljahre.length > 0 && (
-        <button className="sl-eintrag link" style={{ color: 'var(--text2)', marginTop: 8 }} onClick={() => oeffnen(<VorlagenBlatt />)}>
-          ⚖︎ Notenschlüssel
-        </button>
+        <>
+          <div className="sl-abschnitt"><span>Werkzeuge</span></div>
+          <button className="sl-eintrag" onClick={() => oeffnen(<VorlagenBlatt />)}>
+            <span className="sl-symbol" aria-hidden>📏</span> Notenschlüssel
+          </button>
+        </>
       )}
       {schuljahre.length > 0 && (
-        <button className="sl-eintrag link" style={{ color: 'var(--text2)' }} onClick={() => oeffnen(<RasterBlatt />)}>
-          ▦ Bewertungsraster
+        <button className="sl-eintrag" onClick={() => oeffnen(<RasterBlatt />)}>
+          <span className="sl-symbol" aria-hidden>🧩</span> Bewertungsraster
         </button>
       )}
       {schuljahre.length === 0 && (

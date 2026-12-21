@@ -4,8 +4,7 @@ import type { Eintrag, Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Avatar, Blatt, Gruppe, Note, NotenFeld, Schalter, Schnellwahl, Segment, ZahlFeld, Zeile, useBlatt } from './basis'
 import { dezimal, zahlText } from '../kern/notenformat'
 import { statusKurz, type Eintragsstatus } from '../kern/rechner'
-import { rasterNote } from '../kern/raster'
-import { RasterBewertung } from './raster'
+import { RasterEintrag } from './teams'
 
 /** Legt den Eintrag beim ersten Ändern an und entfernt ihn wieder, wenn er komplett leer wird. */
 export function eintragSetzen(leistungId: string, schuelerId: string, aenderung: Partial<Eintrag>) {
@@ -21,7 +20,7 @@ export function eintragSetzen(leistungId: string, schuelerId: string, aenderung:
     neu.status = 'fehlt'
     neu.nachtermin = undefined
   }
-  const leer = neu.status === 'gewertet' && neu.wert == null && neu.punkte == null && neu.ueberschreibung == null && !neu.kommentar && !neu.rasterWahl?.some((w) => w != null)
+  const leer = neu.status === 'gewertet' && neu.wert == null && neu.punkte == null && neu.ueberschreibung == null && !neu.kommentar && !neu.rasterWahl?.some((w) => w != null) && !neu.rasterNr
   if (alt && leer) store.loeschen(alt.id)
   else if (alt) store.aendern(alt, aenderung)
   else if (!leer) {
@@ -99,10 +98,7 @@ export function EintragEditor({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Sc
         </Gruppe>
       )}
       {zeigeNote && l.art === 'raster' && l.raster ? (
-        <Gruppe titel={status === 'fehlt' ? 'Bewertung aus dem Nachtermin' : `Raster: ${l.raster.name}`}>
-          <RasterBewertung r={l.raster} wahl={e?.rasterWahl ?? []} punkte={e?.rasterPunkte ?? []} skala={regeln.skala}
-            setze={(wahl, punkte) => setzeNote({ rasterWahl: wahl, rasterPunkte: regeln.skala === 'punkte15' ? punkte : undefined, wert: rasterNote(l.raster!, wahl, regeln.skala, punkte) })} />
-        </Gruppe>
+        <RasterEintrag l={l} lg={lg} s={s} nachtermin={status === 'fehlt'} fertig={() => setNtModus(false)} />
       ) : zeigeNote && (l.art === 'note' ? (
         <Gruppe titel={status === 'fehlt' ? 'Note aus dem Nachtermin' : 'Note'}>
           <Schnellwahl regeln={regeln} gewaehlt={e?.wert} waehle={(w) => setzeNote({ wert: e?.wert != null && Math.abs(e.wert - w) < 1e-6 ? undefined : w })} />

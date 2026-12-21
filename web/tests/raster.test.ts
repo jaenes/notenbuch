@@ -79,3 +79,36 @@ describe('Übergabe aus der Methodenbox', () => {
     expect(uebergabeLesen('%%%')).toBeNull()
   })
 })
+
+import { ebeneVon, wirksameWahl } from '../src/kern/raster'
+
+describe('Teams', () => {
+  const p: RasterDef = {
+    name: 'Präsentation',
+    bereiche: [{ id: 'fach', name: 'Fach', prozent: 50 }, { id: 'methode', name: 'Methode', prozent: 50 }],
+    kriterien: [
+      { id: 'i', titel: 'Inhalt', bereich: 'fach', gewicht: 1, stufen: [] },
+      { id: 'g', titel: 'Gestaltung', bereich: 'methode', gewicht: 1, stufen: [] },
+      { id: 'v', titel: 'Verbales Verhalten', bereich: 'methode', gewicht: 1, stufen: [] },
+    ],
+  }
+  it('erkennt Einzelkriterien am Titel wie die Methodenbox', () => {
+    expect(p.kriterien.map(ebeneVon)).toEqual(['gruppe', 'gruppe', 'einzeln'])
+    expect(ebeneVon({ titel: 'Inhalt', ebene: 'einzeln' })).toBe('einzeln')
+  })
+  it('Teamwerte für Teamkriterien, eigene für Einzelkriterien', () => {
+    const team = { wahl: [1, 0, 0], punkte: [] } // Teamwert bei „Verbal“ wird ignoriert
+    const w = wirksameWahl(p, [null, null, 3], [], team)
+    expect(w.wahl).toEqual([1, 0, 3])
+    expect(w.art).toEqual(['team', 'team', 'eigen'])
+    expect(rasterNote(p, w.wahl, 'note1bis6')).toBe(2.25) // 2·50 + 1·25 + 4·25 = 225
+  })
+  it('eigene Wahl bei Teamkriterium = Abweichung', () => {
+    const w = wirksameWahl(p, [2, null, 1], [], { wahl: [1, 0, null], punkte: [] })
+    expect(w.wahl).toEqual([2, 0, 1])
+    expect(w.art).toEqual(['abweichend', 'team', 'eigen'])
+  })
+  it('ohne Team nur eigene Wahl', () => {
+    expect(wirksameWahl(p, [0]).wahl).toEqual([0, null, null])
+  })
+})
