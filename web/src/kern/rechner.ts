@@ -7,7 +7,27 @@ export interface KategorieDaten {
   gewicht: number
 }
 
-export type Eintragsstatus = 'gewertet' | 'fehlt' | 'nichtGewertet'
+/**
+ * gewertet       – Note/Punkte liegen vor (ggf. aus dem Nachtermin)
+ * fehlt          – entschuldigt gefehlt, Nachtermin offen (zählt nicht, erscheint unter „Anstehend“)
+ * nichtGewertet  – NF: nicht feststellbar (entschuldigt, Nachtermin nicht möglich) – zählt nicht
+ * unentschuldigt – NF6 bzw. NF00: zählt als schlechteste Note
+ */
+export type Eintragsstatus = 'gewertet' | 'fehlt' | 'nichtGewertet' | 'unentschuldigt'
+
+/** Zählt dieser Status in den Schnitt? */
+export const zaehlt = (s: Eintragsstatus) => s === 'gewertet' || s === 'unentschuldigt'
+
+/** Kurzbezeichnung für Tabelle und Rechenweg */
+export function statusKurz(s: Eintragsstatus, skala: Rechenregeln['skala']): string {
+  if (s === 'fehlt') return 'entsch.'
+  if (s === 'nichtGewertet') return 'NF'
+  if (s === 'unentschuldigt') return skala === 'note1bis6' ? 'NF6' : 'NF00'
+  return ''
+}
+
+/** Schlechteste Note der Skala (Wert für NF6/NF00) */
+export const schlechtesteNote = (skala: Rechenregeln['skala']) => (skala === 'note1bis6' ? 6 : 0)
 
 export interface EintragDaten {
   leistungTitel: string
@@ -48,7 +68,7 @@ export interface Ergebnis {
   hinweise: string[]
 }
 
-const wirksam = (e: EintragDaten) => e.ueberschreibung ?? e.berechneterWert
+const wirksam = (e: EintragDaten) => (e.status === 'unentschuldigt' ? e.berechneterWert : e.ueberschreibung ?? e.berechneterWert)
 
 /** Rundet einen Schnitt auf eine ganze Zeugnisnote bzw. ganze Punkte. */
 export function runden(schnitt: number, regeln: Rechenregeln): number {
@@ -78,7 +98,7 @@ export function berechne(
 
   for (const kat of kategorien) {
     const zaehlende = eintraege.filter(
-      (e) => e.kategorieId === kat.id && e.status === 'gewertet' && wirksam(e) != null && e.gewicht > 0,
+      (e) => e.kategorieId === kat.id && zaehlt(e.status) && wirksam(e) != null && e.gewicht > 0,
     )
     let schnitt: number | undefined
     if (zaehlende.length > 0) {
@@ -87,7 +107,7 @@ export function berechne(
       schnitt = summe / summeG
       const teile = zaehlende.map((e) => {
         const w = fmt(wirksam(e)!)
-        const marke = e.ueberschreibung != null ? '*' : ''
+        const marke = e.status === 'unentschuldigt' ? ` (${statusKurz(e.status, regeln.skala)})` : e.ueberschreibung != null ? '*' : ''
         return e.gewicht === 1 ? `${w}${marke}` : `${w}${marke}×${g(e.gewicht)}`
       })
       weg.push(`${kat.name}: (${teile.join(' + ')}) ÷ ${g(summeG)} = ${fmt(schnitt)}`)

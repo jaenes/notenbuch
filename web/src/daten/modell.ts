@@ -99,6 +99,8 @@ export interface Eintrag extends Basis {
   punkte?: number
   status: Eintragsstatus
   ueberschreibung?: number
+  /** Note stammt aus einem Nachtermin (vorher entschuldigt gefehlt) */
+  nachtermin?: boolean
   kommentar: string
 }
 

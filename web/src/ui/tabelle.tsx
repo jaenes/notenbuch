@@ -10,6 +10,7 @@ import { LeistungFormular, GewichtBlatt } from './leistung'
 import { LeistungSpiegel, SpiegelBlatt } from './notenspiegel'
 import { SchuelerDetail } from './schueler'
 import { SchuelerHinzufuegen } from './formulare'
+import { StatusMarke } from './statusmarke'
 
 type HJ = 1 | 2
 type Spalte = (
@@ -160,10 +161,10 @@ export function Tabelle({ lg, aktuell }: { lg: Lerngruppe; aktuell: HJ }) {
         const ein = q.eintrag(l.id, s.id)
         let inhalt
         if (!ein) inhalt = <span className="n-leer">{l.geplant ? '' : '·'}</span>
-        else if (ein.status === 'fehlt') inhalt = <span className="sehrklein" style={{ color: 'var(--orange)', fontWeight: 600 }}>fehlt</span>
-        else if (ein.status === 'nichtGewertet') inhalt = <span className="sehrklein">n. g.</span>
+        else if (ein.status !== 'gewertet') inhalt = <StatusMarke e={ein} regeln={regeln} gross />
         else inhalt = (
           <>
+            <StatusMarke e={ein} regeln={regeln} />
             <Note wert={q.wirksamerWert(ein, l, lg)} regeln={regeln} markiert={ein.ueberschreibung != null} />
             {l.art === 'punkte' && ein.punkte != null && <span className="sehrklein">{zahlText(ein.punkte)} P</span>}
             {ein.kommentar && <span style={{ position: 'absolute', top: 4, right: 6, fontSize: 8 }} aria-label="Kommentar">💬</span>}

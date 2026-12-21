@@ -1,7 +1,7 @@
 import type { Abteilung, Datensatz, Eintrag, Kategorie, Leistung, Lerngruppe, Schueler, Schuljahr, Ueberschreibung } from './modell'
 import type { Rechenregeln } from '../kern/notenformat'
 import { standardSchluessel, wertAusPunkten, type Notenschluessel } from '../kern/schluessel'
-import { berechne, type EintragDaten, type Ergebnis, type Ueberschreibungen } from '../kern/rechner'
+import { berechne, schlechtesteNote, zaehlt, type EintragDaten, type Ergebnis, type Ueberschreibungen } from '../kern/rechner'
 import { uebersicht, heuteISO, tageBis, type LeistungInfo, type Punkt } from '../kern/notenschluss'
 import { Schulkalender } from '../kern/schultage'
 
@@ -124,12 +124,15 @@ export class Abfragen {
   }
 
   berechneterWert(e: Eintrag, l: Leistung, lg: Lerngruppe): number | undefined {
+    if (e.status === 'unentschuldigt') return schlechtesteNote(lg.skala)
+    if (e.status !== 'gewertet') return undefined
     if (l.art === 'note') return e.wert
     if (e.punkte == null || !(l.maxPunkte > 0)) return undefined
     return wertAusPunkten(this.schluessel(l, lg), e.punkte, l.maxPunkte)
   }
 
   wirksamerWert(e: Eintrag, l: Leistung, lg: Lerngruppe): number | undefined {
+    if (e.status === 'unentschuldigt') return schlechtesteNote(lg.skala)
     return e.ueberschreibung ?? this.berechneterWert(e, l, lg)
   }
 
@@ -163,7 +166,7 @@ export class Abfragen {
 
   klassenschnitt(l: Leistung, lg: Lerngruppe): number | undefined {
     const w = this.eintraegeVon(l.id)
-      .filter((e) => e.status === 'gewertet')
+      .filter((e) => zaehlt(e.status))
       .map((e) => this.wirksamerWert(e, l, lg))
       .filter((x): x is number => x != null)
     return w.length ? w.reduce((a, b) => a + b, 0) / w.length : undefined
@@ -226,7 +229,7 @@ export class Abfragen {
       if (l.geplant || !(l.gewicht > 0)) continue
       if (l.kategorieId && kats.has(l.kategorieId) && !(kats.get(l.kategorieId)! > 0)) continue
       const e = this.eintrag(l.id, s.id)
-      if (e && e.status === 'gewertet' && this.wirksamerWert(e, l, lg) != null) n++
+      if (e && zaehlt(e.status) && this.wirksamerWert(e, l, lg) != null) n++
     }
     return n
   }

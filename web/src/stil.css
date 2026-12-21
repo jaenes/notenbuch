@@ -234,3 +234,12 @@ button.kopfzelle:hover, .kopf-link:hover { text-decoration: underline; text-deco
 .sl-symbol { width: 26px; text-align: center; font-size: 18px; flex: none; }
 .mini-zeile { display: flex; align-items: center; gap: 12px; }
 .abteilung-block { border-top: 1px solid var(--linie); } .abteilung-block .zeile:first-child { border-top: 0; } .abteilung-block .zeile:first-child input { font-weight: 600; }
+
+/* Fehlzeiten-Status */
+.status-marke { font-size: 11px; font-weight: 700; letter-spacing: .2px; }
+.status-marke.gross { font-size: 13px; }
+.status-marke.entsch { color: var(--orange); }
+.status-marke.nf { color: var(--text2); }
+.status-marke.nf6 { color: var(--rot); }
+.nt-marke { font-size: 8px; font-weight: 700; color: var(--teal); border: 1px solid var(--teal); border-radius: 4px; padding: 0 2px; line-height: 1.3; }
+.zelle .nt-marke { position: absolute; top: 4px; left: 5px; }

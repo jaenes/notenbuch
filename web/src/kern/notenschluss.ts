@@ -102,7 +102,7 @@ export function uebersicht(
       punkte.push({ text: `„${l.titel}“: ${n.length} ohne Eintrag (${n.join(', ')}).`, dringlichkeit: stufe(1) })
     }
     if (l.fehlend.length > 0) {
-      punkte.push({ text: `Nachschreiben „${l.titel}“: ${sortNamen(l.fehlend).join(', ')}.`, dringlichkeit: stufe(2) })
+      punkte.push({ text: `Nachtermin offen „${l.titel}“ (entschuldigt): ${sortNamen(l.fehlend).join(', ')}.`, dringlichkeit: stufe(2) })
     }
   }
   for (const k of kategorienOhneNote) {

@@ -7,6 +7,7 @@ import { runden } from '../kern/rechner'
 import { kurzDatum } from '../kern/notenschluss'
 import { EintragBlatt } from './eintrag'
 import { SchuelerHinzufuegen } from './formulare'
+import { StatusMarke } from './statusmarke'
 
 export function SchuelerListe({ lg, aktuell }: { lg: Lerngruppe; aktuell: 1 | 2 }) {
   const q = useDaten()
@@ -101,9 +102,8 @@ export function SchuelerDetail({ id, hj: hjStart }: { id: string; hj: 1 | 2 }) {
             return (
               <div key={l.id} className="zeile klickbar" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>
                 <div className="label">{l.titel}<div className="sehrklein">{kurzDatum(l.datum)}{l.gewicht !== 1 ? ` · ×${zahlText(l.gewicht)}` : ''}{l.halbjahr !== hj ? ` · ${l.halbjahr}. HJ` : ''}</div></div>
-                {!e ? <span className="n-leer">·</span> : e.status === 'fehlt' ? <span className="sehrklein" style={{ color: 'var(--orange)' }}>fehlt</span>
-                  : e.status === 'nichtGewertet' ? <span className="sehrklein">n. g.</span>
-                  : <Note wert={q.wirksamerWert(e, l, lg)} regeln={regeln} markiert={e.ueberschreibung != null} />}
+                {!e ? <span className="n-leer">·</span> : e.status !== 'gewertet' ? <StatusMarke e={e} regeln={regeln} gross />
+                  : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><StatusMarke e={e} regeln={regeln} /><Note wert={q.wirksamerWert(e, l, lg)} regeln={regeln} markiert={e.ueberschreibung != null} /></span>}
               </div>
             )
           })}

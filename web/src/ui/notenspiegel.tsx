@@ -5,6 +5,7 @@ import { Blatt, Gruppe, useBlatt } from './basis'
 import { dezimal, zahlText, type Rechenregeln } from '../kern/notenformat'
 import { notenspiegel } from '../kern/notenspiegel'
 import { kurzDatum } from '../kern/notenschluss'
+import { statusKurz, zaehlt } from '../kern/rechner'
 import { LeistungDetail, LeistungFormular } from './leistung'
 
 const prozent = (x: number) => `${Math.round(x)} %`
@@ -81,11 +82,14 @@ export function LeistungSpiegel({ id }: { id: string }) {
   if (!l || !lg) return <Blatt titel="–"><p>Gelöscht.</p></Blatt>
   const regeln = q.regeln(lg)
   const ein = q.eintraegeVon(l.id)
-  const gewertet = ein.filter((e) => e.status === 'gewertet')
-  const werte = gewertet.map((e) => q.wirksamerWert(e, l, lg)).filter((w): w is number => w != null)
-  const punkte = l.art === 'punkte' ? gewertet.map((e) => e.punkte).filter((p): p is number => p != null) : []
-  const fehlt = ein.filter((e) => e.status === 'fehlt').length
+  const zaehlende = ein.filter((e) => zaehlt(e.status))
+  const werte = zaehlende.map((e) => q.wirksamerWert(e, l, lg)).filter((w): w is number => w != null)
+  const punkte = l.art === 'punkte' ? ein.filter((e) => e.status === 'gewertet').map((e) => e.punkte).filter((p): p is number => p != null) : []
+  const anzahl = (st: string) => ein.filter((e) => e.status === st).length
+  const entsch = anzahl('fehlt'), nf = anzahl('nichtGewertet'), nf6 = anzahl('unentschuldigt')
+  const nt = ein.filter((e) => e.status === 'gewertet' && e.nachtermin).length
   const ohne = q.schueler(lg.id).length - ein.length
+  const kuerzel = statusKurz('unentschuldigt', regeln.skala)
   const pSchnitt = punkte.length ? punkte.reduce((a, b) => a + b, 0) / punkte.length : undefined
   return (
     <SpiegelBlatt titel={l.titel} regeln={regeln} werte={werte}
@@ -95,9 +99,11 @@ export function LeistungSpiegel({ id }: { id: string }) {
           <div className="zeile"><div className="label">Durchschnittliche Punktzahl</div>
             <span>{dezimal(pSchnitt, 1)} von {zahlText(l.maxPunkte)} ({l.maxPunkte > 0 ? prozent((pSchnitt / l.maxPunkte) * 100) : '–'})</span></div>
         )}
-        {(fehlt > 0 || ohne > 0) && (
+        {nf6 > 0 && <div className="zeile"><div className="label">davon {kuerzel} (unentschuldigt)</div><span>{nf6}</span></div>}
+        {nt > 0 && <div className="zeile"><div className="label">davon aus Nachtermin</div><span>{nt}</span></div>}
+        {(entsch > 0 || nf > 0 || ohne > 0) && (
           <div className="zeile"><div className="label">Nicht im Spiegel</div>
-            <span className="klein">{[fehlt ? `${fehlt} fehlt` : '', ohne ? `${ohne} ohne Eintrag` : ''].filter(Boolean).join(' · ')}</span></div>
+            <span className="klein">{[entsch ? `${entsch} entschuldigt (Nachtermin offen)` : '', nf ? `${nf} NF` : '', ohne ? `${ohne} ohne Eintrag` : ''].filter(Boolean).join(' · ')}</span></div>
         )}
       </>}
       aktionen={<>

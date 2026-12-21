@@ -3,7 +3,7 @@ import { store, useDaten } from '../daten/store'
 import type { Eintrag, Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Avatar, Blatt, Gruppe, Note, NotenFeld, Schalter, Schnellwahl, Segment, ZahlFeld, Zeile, useBlatt } from './basis'
 import { dezimal, zahlText } from '../kern/notenformat'
-import type { Eintragsstatus } from '../kern/rechner'
+import { statusKurz, type Eintragsstatus } from '../kern/rechner'
 
 /** Legt den Eintrag beim ersten Ändern an und entfernt ihn wieder, wenn er komplett leer wird. */
 export function eintragSetzen(leistungId: string, schuelerId: string, aenderung: Partial<Eintrag>) {
@@ -13,6 +13,12 @@ export function eintragSetzen(leistungId: string, schuelerId: string, aenderung:
     ...(alt ?? { typ: 'eintrag', id: '', geaendert: 0, leistungId, schuelerId, status: 'gewertet', kommentar: '' }),
     ...aenderung,
   } as Eintrag
+  // Note aus dem Nachtermin wieder gelöscht → zurück auf „entschuldigt, Nachtermin offen“
+  if (neu.nachtermin && neu.status === 'gewertet' && neu.wert == null && neu.punkte == null && neu.ueberschreibung == null) {
+    aenderung = { ...aenderung, status: 'fehlt', nachtermin: undefined }
+    neu.status = 'fehlt'
+    neu.nachtermin = undefined
+  }
   const leer = neu.status === 'gewertet' && neu.wert == null && neu.punkte == null && neu.ueberschreibung == null && !neu.kommentar
   if (alt && leer) store.loeschen(alt.id)
   else if (alt) store.aendern(alt, aenderung)
@@ -48,29 +54,56 @@ export function EintragBlatt({ leistungId, schuelerId }: { leistungId: string; s
   )
 }
 
+const STATUS_HILFE: Record<Eintragsstatus, (nf6: string) => string | undefined> = {
+  gewertet: () => undefined,
+  fehlt: () => 'Entschuldigt gefehlt: zählt nicht und steht unter „Anstehend“, bis die Note aus dem Nachtermin eingetragen ist.',
+  unentschuldigt: (nf6) => `Unentschuldigt gefehlt: ${nf6} – zählt als ${nf6 === 'NF6' ? 'Note 6' : '0 Punkte'} in den Schnitt.`,
+  nichtGewertet: () => 'NF – nicht feststellbar (entschuldigt, Nachtermin nicht möglich): zählt nicht in den Schnitt.',
+}
+
 export function EintragEditor({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schueler }) {
   const q = useDaten()
   const regeln = q.regeln(lg)
   const e = q.eintrag(l.id, s.id)
   const status = e?.status ?? 'gewertet'
   const setze = (a: Partial<Eintrag>) => eintragSetzen(l.id, s.id, a)
+  const [ntModus, setNtModus] = useState(false)
+  const zeigeNote = status === 'gewertet' || (status === 'fehlt' && ntModus)
+  /** Note/Punkte setzen; bei Entschuldigten wird daraus die Note aus dem Nachtermin */
+  const setzeNote = (a: Partial<Eintrag>) => {
+    const hatWert = a.wert != null || a.punkte != null
+    setze(status === 'fehlt' ? (hatWert ? { ...a, status: 'gewertet', nachtermin: true } : a) : a)
+    if (hatWert) setNtModus(false)
+  }
   const berechnet = e ? q.berechneterWert(e, l, lg) : undefined
   return (
     <>
-      <Gruppe unter={status === 'fehlt' ? '„Fehlt“ zählt nicht in den Schnitt und erscheint unter „Anstehend“ als Nachschreiber.' : undefined}>
+      <Gruppe unter={STATUS_HILFE[status](statusKurz('unentschuldigt', regeln.skala))}>
         <div style={{ padding: 10 }}>
-          <Segment breit wert={status} setze={(st: Eintragsstatus) => setze({ status: st })}
-            werte={[['gewertet', 'Gewertet'], ['fehlt', 'Fehlt'], ['nichtGewertet', 'Nicht gewertet']]} />
+          <Segment breit wert={status} setze={(st: Eintragsstatus) => setze({ status: st, nachtermin: undefined })}
+            werte={[['gewertet', 'Note'], ['fehlt', 'Entschuldigt'], ['unentschuldigt', statusKurz('unentschuldigt', regeln.skala)], ['nichtGewertet', 'NF']]} />
         </div>
       </Gruppe>
-      {status === 'gewertet' && (l.art === 'note' ? (
-        <Gruppe titel="Note">
-          <Schnellwahl regeln={regeln} gewaehlt={e?.wert} waehle={(w) => setze({ wert: e?.wert != null && Math.abs(e.wert - w) < 1e-6 ? undefined : w })} />
-          <Zeile label="Freie Eingabe"><NotenFeld regeln={regeln} wert={e?.wert} setze={(w) => setze({ wert: w })} platzhalter={regeln.skala === 'note1bis6' ? 'z. B. 2,3' : '0–15'} /></Zeile>
+      {status === 'fehlt' && (
+        <Gruppe titel="Nachtermin">
+          {!ntModus && <div className="zeile"><button className="knopf primaer" onClick={() => setNtModus(true)}>
+            {l.art === 'punkte' ? 'Punkte' : 'Note'} aus dem Nachtermin eintragen</button></div>}
+          <div className="zeile"><button className="link" onClick={() => setze({ status: 'nichtGewertet' })}>Nachtermin nicht möglich → NF (nicht feststellbar)</button></div>
+        </Gruppe>
+      )}
+      {status === 'gewertet' && e?.nachtermin && (
+        <Gruppe unter="Wird die Note gelöscht, steht der Eintrag wieder auf „entschuldigt, Nachtermin offen“.">
+          <Schalter label="Note aus dem Nachtermin" wert setze={(an) => !an && setze({ nachtermin: undefined })} />
+        </Gruppe>
+      )}
+      {zeigeNote && (l.art === 'note' ? (
+        <Gruppe titel={status === 'fehlt' ? 'Note aus dem Nachtermin' : 'Note'}>
+          <Schnellwahl regeln={regeln} gewaehlt={e?.wert} waehle={(w) => setzeNote({ wert: e?.wert != null && Math.abs(e.wert - w) < 1e-6 ? undefined : w })} />
+          <Zeile label="Freie Eingabe"><NotenFeld regeln={regeln} wert={e?.wert} setze={(w) => setzeNote({ wert: w })} platzhalter={regeln.skala === 'note1bis6' ? 'z. B. 2,3' : '0–15'} /></Zeile>
         </Gruppe>
       ) : (
-        <Gruppe titel="Punkte" unter={e?.punkte != null && e.punkte > l.maxPunkte ? `Mehr als ${zahlText(l.maxPunkte)} Punkte – es wird mit ${zahlText(l.maxPunkte)} gerechnet.` : undefined}>
-          <Zeile label="Erreichte Punkte"><ZahlFeld autoFocus wert={e?.punkte} setze={(p) => setze({ punkte: p })} platzhalter={`von ${zahlText(l.maxPunkte)}`} /></Zeile>
+        <Gruppe titel={status === 'fehlt' ? 'Punkte aus dem Nachtermin' : 'Punkte'} unter={e?.punkte != null && e.punkte > l.maxPunkte ? `Mehr als ${zahlText(l.maxPunkte)} Punkte – es wird mit ${zahlText(l.maxPunkte)} gerechnet.` : undefined}>
+          <Zeile label="Erreichte Punkte"><ZahlFeld autoFocus wert={e?.punkte} setze={(p) => setzeNote({ punkte: p })} platzhalter={`von ${zahlText(l.maxPunkte)}`} /></Zeile>
           <Zeile label="Berechnete Note"><Note wert={berechnet} regeln={regeln} /></Zeile>
           {e?.punkte != null && l.maxPunkte > 0 && <Zeile label="Prozent"><span className="klein">{dezimal((Math.min(e.punkte, l.maxPunkte) / l.maxPunkte) * 100, 1)} %</span></Zeile>}
         </Gruppe>

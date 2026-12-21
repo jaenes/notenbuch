@@ -6,6 +6,8 @@ import { anzeige, leseZahl, parseNote, zahlText, type Rechenregeln } from '../ke
 import { mindestpunkte, sortiert, standardSchluessel, strengerSchluessel, type Notenschluessel } from '../kern/schluessel'
 import { heuteISO } from '../kern/notenschluss'
 import { eintragSetzen } from './eintrag'
+import { StatusMarke } from './statusmarke'
+import { statusKurz, zaehlt, type Eintragsstatus } from '../kern/rechner'
 import { SpiegelTabelle } from './notenspiegel'
 
 // ---------- Gewicht schnell ändern ----------
@@ -62,10 +64,10 @@ export function LeistungDetail({ id }: { id: string }) {
         {l.quelle && <Zeile label="Importiert aus"><span className="klein">{l.quelle}</span></Zeile>}
         {l.geplant && <Zeile><button className="link" onClick={() => store.aendern(l, { geplant: false })}>Als geschrieben markieren</button></Zeile>}
       </Gruppe>
-      {!l.geplant && <SpiegelTabelle werte={q.eintraegeVon(l.id).filter((e) => e.status === 'gewertet').map((e) => q.wirksamerWert(e, l, lg)).filter((w): w is number => w != null)} regeln={regeln} />}
+      {!l.geplant && <SpiegelTabelle werte={q.eintraegeVon(l.id).filter((e) => zaehlt(e.status)).map((e) => q.wirksamerWert(e, l, lg)).filter((w): w is number => w != null)} regeln={regeln} />}
       <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : 'Noten erfassen'}
-        unter={l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „f“ = fehlt, „ng“ = nicht gewertet. Enter springt weiter.'
-          : 'Eingabe wie „2+“, „2-“, „2,3“, „1-2“ bzw. Notenpunkte. „f“ = fehlt, „ng“ = nicht gewertet. Enter springt weiter.'}>
+        unter={l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'
+          : 'Eingabe wie „2+“, „2-“, „2,3“, „1-2“ bzw. Notenpunkte. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'}>
         {q.schueler(lg.id).map((s) => <ErfassungsZeile key={s.id} l={l} lg={lg} s={s} />)}
       </Gruppe>
       {l.art === 'punkte' && (
@@ -84,27 +86,39 @@ export function LeistungDetail({ id }: { id: string }) {
   )
 }
 
+/** Kurzeingaben in der Schnellerfassung */
+const KUERZEL: Record<string, Eintragsstatus> = {
+  e: 'fehlt', f: 'fehlt', ent: 'fehlt',
+  nf: 'nichtGewertet', ng: 'nichtGewertet',
+  nf6: 'unentschuldigt', nf00: 'unentschuldigt', nf0: 'unentschuldigt', u: 'unentschuldigt',
+}
+
 function ErfassungsZeile({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schueler }) {
   const q = useDaten()
   const regeln = q.regeln(lg)
   const e = q.eintrag(l.id, s.id)
-  const textAus = () => !e ? '' : e.status === 'fehlt' ? 'f' : e.status === 'nichtGewertet' ? 'ng'
+  const nf6 = statusKurz('unentschuldigt', regeln.skala).toLowerCase()
+  const textAus = () => !e ? '' : e.status === 'fehlt' ? 'e' : e.status === 'nichtGewertet' ? 'nf' : e.status === 'unentschuldigt' ? nf6
     : l.art === 'punkte' ? zahlText(e.punkte) : e.wert != null ? anzeige(e.wert, regeln) : ''
   const [text, setText] = useState(textAus)
   const t = text.trim().toLowerCase()
-  const gueltig = t === '' || t === 'f' || t === 'ng' || (l.art === 'punkte' ? leseZahl(t) != null : parseNote(t, regeln) != null)
+  const code = KUERZEL[t]
+  const gueltig = t === '' || code != null || (l.art === 'punkte' ? leseZahl(t) != null : parseNote(t, regeln) != null)
   const uebernehmen = () => {
     if (!gueltig) return
+    if (t === textAus().toLowerCase()) return
+    // Note für jemanden, der entschuldigt gefehlt hat = Note aus dem Nachtermin
+    const nt = e?.status === 'fehlt' || (e?.nachtermin ?? false) ? { nachtermin: true } : {}
     if (t === '') eintragSetzen(l.id, s.id, { status: 'gewertet', wert: undefined, punkte: undefined })
-    else if (t === 'f') eintragSetzen(l.id, s.id, { status: 'fehlt' })
-    else if (t === 'ng') eintragSetzen(l.id, s.id, { status: 'nichtGewertet' })
-    else if (l.art === 'punkte') eintragSetzen(l.id, s.id, { status: 'gewertet', punkte: leseZahl(t) })
-    else eintragSetzen(l.id, s.id, { status: 'gewertet', wert: parseNote(t, regeln) })
+    else if (code) eintragSetzen(l.id, s.id, { status: code, nachtermin: undefined })
+    else if (l.art === 'punkte') eintragSetzen(l.id, s.id, { status: 'gewertet', punkte: leseZahl(t), ...nt })
+    else eintragSetzen(l.id, s.id, { status: 'gewertet', wert: parseNote(t, regeln), ...nt })
   }
   return (
     <div className="zeile">
       <Avatar s={s} groesse={28} />
       <div className="label">{s.vorname} {s.nachname}</div>
+      {e && <StatusMarke e={e} regeln={regeln} />}
       {l.art === 'punkte' && e?.status === 'gewertet' && <Note wert={q.wirksamerWert(e, l, lg)} regeln={regeln} markiert={e.ueberschreibung != null} />}
       <input className={'feld' + (gueltig ? '' : ' ungueltig')} style={{ width: 80, textAlign: 'right' }} value={text}
         inputMode={l.art === 'punkte' ? 'decimal' : 'text'} autoCapitalize="off" data-erfassung
