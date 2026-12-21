@@ -88,7 +88,7 @@ export function SchuelerDetail({ id, hj: hjStart }: { id: string; hj: 1 | 2 }) {
         <Zeile><textarea value={s.notiz} rows={2} placeholder="Notiz" onChange={(e) => store.aendern(s, { notiz: e.target.value })} /></Zeile>
       </Gruppe>
 
-      <Gruppe titel="Zeugnis" unter={lg.jahresnoteAusBeidenHalbjahren && hj === 2 ? 'Im 2. Halbjahr zählen die Leistungen beider Halbjahre (Jahresnote).' : undefined}>
+      <Gruppe titel="Zeugnis" unter={lg.jahresnoteAusBeidenHalbjahren && hj === 2 ? `Jahresnote: 1. HJ ${Math.round(lg.anteilHalbjahr1 ?? 50)} % · 2. HJ ${Math.round(100 - (lg.anteilHalbjahr1 ?? 50))} %. „Schnitt“ ist der gewichtete Jahresschnitt.` : undefined}>
         <div style={{ padding: 10 }}><Segment breit werte={[[1, '1. Halbjahr'], [2, '2. Halbjahr']]} wert={hj} setze={setHj} /></div>
         <Zeile label="Schnitt (ungerundet)"><Note wert={erg.berechneterSchnitt} regeln={regeln} dezimal /></Zeile>
         <Zeile label="Berechnete Zeugnisnote"><Note wert={erg.berechneteZeugnisnote} regeln={regeln} gross /></Zeile>

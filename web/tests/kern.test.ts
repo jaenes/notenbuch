@@ -1,3 +1,4 @@
+import { jahresnote } from '../src/kern/rechner'
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { parseNote, anzeige, standardRegeln as r } from '../src/kern/notenformat'
@@ -167,5 +168,23 @@ describe('Notenschluss', () => {
     expect(p[0].text).toBe('Noch 5 Tage bis Notenschluss.')
     expect(p[0].dringlichkeit).toBe(2)
     expect(p[1].text).toContain('Anna Müller')
+  })
+})
+
+describe('Jahresnote aus beiden Halbjahren', () => {
+  const r = { skala: 'note1bis6' as const, tendenz: 0.25, rundungsgrenze: 0.5, leereKategorienUmverteilen: true }
+  const e = (schnitt?: number, hand?: number) => ({ kategorien: [], berechneterSchnitt: schnitt, ueberschriebeneZeugnisnote: hand, rechenweg: [], hinweise: [] })
+  it('50/50 als Standard', () => {
+    const j = jahresnote(e(2.0), e(3.0), 50, r)
+    expect(j.berechneterSchnitt).toBeCloseTo(2.5)
+    expect(j.zeugnisnote).toBe(3)
+  })
+  it('1/3 zu 2/3', () => {
+    expect(jahresnote(e(1.0), e(4.0), 100 / 3, r).berechneterSchnitt).toBeCloseTo(3.0)
+  })
+  it('von Hand gesetzte Zeugnisnote im 1. HJ zählt, fehlendes HJ wird ausgelassen', () => {
+    expect(jahresnote(e(2.4, 3), e(2.0), 50, r).berechneterSchnitt).toBeCloseTo(2.5)
+    expect(jahresnote(e(2.4), e(undefined), 50, r).berechneterSchnitt).toBeCloseTo(2.4)
+    expect(jahresnote(e(2.4), e(2.0), 50, r, 1).zeugnisnote).toBe(1)
   })
 })

@@ -159,3 +159,47 @@ export function berechne(
     hinweise,
   }
 }
+
+/**
+ * Jahresnote: gewichteter Schnitt aus 1. und 2. Halbjahr.
+ * 1. HJ zählt mit seiner Zeugnisnote, falls von Hand gesetzt, sonst mit dem ungerundeten Schnitt.
+ * Fehlt ein Halbjahr, zählt das andere allein. anteil1 = Anteil des 1. HJ in Prozent (Standard 50).
+ */
+export function jahresnote(hj1: Ergebnis, hj2: Ergebnis, anteil1: number, regeln: Rechenregeln, zeugnisUe?: number): Ergebnis {
+  const fmt = (w: number) => dezimal(w, 2)
+  const a1 = Math.min(100, Math.max(0, anteil1)) / 100
+  const v1 = hj1.ueberschriebeneZeugnisnote ?? hj1.berechneterSchnitt
+  const v2 = hj2.berechneterSchnitt
+  const weg = [...hj2.rechenweg.filter((z) => !z.startsWith('Gerundet') && !z.startsWith('Zeugnisnote von Hand'))]
+  weg.push('— Jahresnote —')
+  let gesamt: number | undefined
+  if (v1 != null && v2 != null) {
+    gesamt = v1 * a1 + v2 * (1 - a1)
+    weg.push(`Jahresnote: ${fmt(v1)} (1. HJ${hj1.ueberschriebeneZeugnisnote != null ? ', von Hand' : ''}) × ${Math.round(a1 * 100)} % + ${fmt(v2)} (2. HJ) × ${Math.round((1 - a1) * 100)} % = ${fmt(gesamt)}`)
+  } else if (v1 != null) {
+    gesamt = v1
+    weg.push(`Jahresnote: im 2. HJ noch keine Noten – zählt nur das 1. HJ (${fmt(v1)})`)
+  } else if (v2 != null) {
+    gesamt = v2
+    weg.push(`Jahresnote: im 1. HJ keine Noten – zählt nur das 2. HJ (${fmt(v2)})`)
+  }
+  let gerundet: number | undefined
+  if (gesamt != null) {
+    gerundet = runden(gesamt, regeln)
+    weg.push(
+      regeln.skala === 'note1bis6'
+        ? `Gerundet (ab ,${Math.round(regeln.rundungsgrenze * 100)} schlechter): ${fmt(gesamt)} → ${gerundet}`
+        : `Gerundet (ab ,5 auf): ${fmt(gesamt)} → ${gerundet} Punkte`,
+    )
+  }
+  if (zeugnisUe != null) weg.push(`Zeugnisnote von Hand gesetzt: ${anzeige(zeugnisUe, regeln)}`)
+  return {
+    kategorien: hj2.kategorien,
+    berechneterSchnitt: gesamt,
+    berechneteZeugnisnote: gerundet,
+    ueberschriebeneZeugnisnote: zeugnisUe,
+    zeugnisnote: zeugnisUe ?? gerundet,
+    rechenweg: weg,
+    hinweise: hj2.hinweise,
+  }
+}

@@ -3,7 +3,7 @@ import type { Rechenregeln } from '../kern/notenformat'
 import { standardSchluessel, wertAusPunkten, type Notenschluessel, type Rundung } from '../kern/schluessel'
 import { FESTE_VORLAGEN, type Vorlage } from '../kern/vorlagen'
 import type { Notenskala } from '../kern/notenformat'
-import { berechne, schlechtesteNote, zaehlt, type EintragDaten, type Ergebnis, type Ueberschreibungen } from '../kern/rechner'
+import { berechne, jahresnote, schlechtesteNote, zaehlt, type EintragDaten, type Ergebnis, type Ueberschreibungen } from '../kern/rechner'
 import { uebersicht, heuteISO, tageBis, type LeistungInfo, type Punkt } from '../kern/notenschluss'
 import { Schulkalender } from '../kern/schultage'
 
@@ -94,9 +94,9 @@ export class Abfragen {
       .sort((a, b) => a.datum.localeCompare(b.datum) || a.titel.localeCompare(b.titel, 'de', { numeric: true }))
   }
 
-  /** Leistungen, die für die Zeugnisnote eines Halbjahres zählen. */
+  /** Leistungen eines Halbjahres, die für die Zeugnisnote zählen (die Jahresnote verrechnet die Halbjahre danach gewichtet). */
   leistungenFuerZeugnis(lg: Lerngruppe, hj: number): Leistung[] {
-    return this.leistungen(lg.id).filter((l) => l.halbjahr === hj || (hj === 2 && lg.jahresnoteAusBeidenHalbjahren && l.halbjahr === 1))
+    return this.leistungen(lg.id).filter((l) => l.halbjahr === hj)
   }
 
   eintrag(leistungId: string, schuelerId: string): Eintrag | undefined {
@@ -180,7 +180,14 @@ export class Abfragen {
       if (u.kategorieId) ue.kategorien[u.kategorieId] = u.wert
       else ue.zeugnisnote = u.wert
     }
-    const erg = berechne(kats, daten, ue, this.regeln(lg))
+    let erg: Ergebnis
+    if (hj === 2 && lg.jahresnoteAusBeidenHalbjahren) {
+      const zeugnisUe = ue.zeugnisnote
+      const nur2 = berechne(kats, daten, { kategorien: ue.kategorien }, this.regeln(lg))
+      erg = jahresnote(this.ergebnis(lg, s, 1), nur2, lg.anteilHalbjahr1 ?? 50, this.regeln(lg), zeugnisUe)
+    } else {
+      erg = berechne(kats, daten, ue, this.regeln(lg))
+    }
     this.ergebnisCache.set(key, erg)
     return erg
   }

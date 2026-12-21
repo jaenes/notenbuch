@@ -46,6 +46,8 @@ export interface Lerngruppe extends Basis {
   rundungsgrenze: number
   leereKategorienUmverteilen: boolean
   jahresnoteAusBeidenHalbjahren: boolean
+  /** Anteil des 1. Halbjahres an der Jahresnote in Prozent (fehlt = 50) */
+  anteilHalbjahr1?: number
   standardSchluessel?: Notenschluessel
   /** Rundung der Punktgrenzen für den Standardschlüssel (fehlt = exakt) */
   standardRundung?: Rundung

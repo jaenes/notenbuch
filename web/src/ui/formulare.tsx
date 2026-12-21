@@ -157,7 +157,7 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
   const anlegen = () => {
     const lg: Lerngruppe = {
       typ: 'lerngruppe', id: neueId(), geaendert: 0, schuljahrId: schuljahr.id, name: name.trim(), fach: fach.trim(), farbe, skala,
-      tendenz: 0.25, rundungsgrenze: 0.5, leereKategorienUmverteilen: true, jahresnoteAusBeidenHalbjahren: false,
+      tendenz: 0.25, rundungsgrenze: 0.5, leereKategorienUmverteilen: true, jahresnoteAusBeidenHalbjahren: skala === 'note1bis6', anteilHalbjahr1: 50,
       symbol: sym, prozessnoten: prozess || undefined, abteilungId: abteilungId || undefined,
     }
     const sv = schluesselListe.find((v) => v.id === schluesselId)

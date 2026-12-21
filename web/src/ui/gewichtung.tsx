@@ -59,6 +59,17 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
           </select>
         </Zeile>
         <Schalter label="2. Halbjahr = Jahresnote (beide Halbjahre)" wert={lg.jahresnoteAusBeidenHalbjahren} setze={(b) => setze({ jahresnoteAusBeidenHalbjahren: b })} />
+        {lg.jahresnoteAusBeidenHalbjahren && (
+          <>
+            <Zeile label="Gewichtung der Halbjahre">
+              <select value={lg.anteilHalbjahr1 ?? 50} onChange={(e) => setze({ anteilHalbjahr1: Number(e.target.value) })}>
+                {[[50, '1. HJ 50 % · 2. HJ 50 %'], [40, '1. HJ 40 % · 2. HJ 60 %'], [100 / 3, '1. HJ 1/3 · 2. HJ 2/3'], [30, '1. HJ 30 % · 2. HJ 70 %'], [25, '1. HJ 25 % · 2. HJ 75 %'], [60, '1. HJ 60 % · 2. HJ 40 %']]
+                  .map(([w, t]) => <option key={String(w)} value={w}>{t}</option>)}
+              </select>
+            </Zeile>
+            <div className="zeile"><span className="sehrklein">Jahresnote = Schnitt 1. HJ × Anteil + Schnitt 2. HJ × Anteil, dann gerundet. Ist die Zeugnisnote im 1. HJ von Hand gesetzt, zählt diese.</span></div>
+          </>
+        )}
       </Gruppe>
 
       <Gruppe titel="Zusatzfunktionen" unter={lg.prozessnoten
