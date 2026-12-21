@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useDaten } from '../daten/store'
-import type { Lerngruppe, Schuljahr } from '../daten/modell'
+import type { Lerngruppe } from '../daten/modell'
 import { Menue, Segment, useBlatt } from './basis'
 import { geheZu } from '../App'
 import { Tabelle } from './tabelle'
 import { SchuelerListe } from './schueler'
-import { AnstehendTab, aktuellesHalbjahr } from './anstehend'
+import { AnstehendTab } from './anstehend'
 import { Gewichtung } from './gewichtung'
 import { LeistungFormular } from './leistung'
 import { SchuelerHinzufuegen } from './formulare'
@@ -16,10 +16,9 @@ type Tab = 'tabelle' | 'schueler' | 'anstehend' | 'gewichtung'
 export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean }) {
   const q = useDaten()
   const lg = q.get<Lerngruppe>(id)
-  const sj = q.get<Schuljahr>(lg?.schuljahrId)
   const { oeffnen } = useBlatt()
   const [tab, setTab] = useState<Tab>('tabelle')
-  const hj = aktuellesHalbjahr(sj?.notenschlussHJ1)
+  const hj = lg ? q.halbjahrVon(lg) : 1
 
   if (!lg) {
     return (

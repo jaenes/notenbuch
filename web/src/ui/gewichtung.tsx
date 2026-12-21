@@ -1,5 +1,5 @@
 import { store, useDaten } from '../daten/store'
-import { FARBEN, type Kategorie, type Lerngruppe } from '../daten/modell'
+import { FARBEN, type Kategorie, type Lerngruppe, type Schuljahr } from '../daten/modell'
 import { Gruppe, Schalter, ZahlFeld, Zeile, bestaetigen, useBlatt } from './basis'
 import { skalaName, zahlText, type Notenskala } from '../kern/notenformat'
 import { runden } from '../kern/rechner'
@@ -106,6 +106,14 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
             ))}
           </span>
         </Zeile>
+        <Zeile label="Abteilung">
+          <select value={lg.abteilungId ?? ''} onChange={(e) => setze({ abteilungId: e.target.value || undefined })}>
+            <option value="">keine (Standardtermin)</option>
+            {(q.get<Schuljahr>(lg.schuljahrId)?.abteilungen ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </Zeile>
+        <div className="zeile"><span className="sehrklein">Notenschluss: {[1, 2].map((h) => { const d = q.notenschluss(lg, h as 1 | 2); return `${h}. HJ ${d ? d.split('-').reverse().join('.') : '–'}` }).join(' · ')}
+          {' '}– Abteilungen legst du beim Schuljahr an (Seitenleiste → „Notenschluss“).</span></div>
         <Zeile label="Symbol"><span style={{ fontSize: 22 }}>{lg.symbol ?? '–'}</span></Zeile>
         <SymbolWahl wert={lg.symbol} setze={(sym) => setze({ symbol: sym })} />
         <Zeile><button className="link" style={{ color: 'var(--rot)' }} onClick={() => {

@@ -232,3 +232,5 @@ button.kopfzelle:hover, .kopf-link:hover { text-decoration: underline; text-deco
 .symbol-eigen { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
 .symbol-eigen input { flex: 1; min-width: 0; border: 1px solid var(--linie); border-radius: 8px; padding: 6px 8px; background: var(--flaeche); color: var(--text); }
 .sl-symbol { width: 26px; text-align: center; font-size: 18px; flex: none; }
+.mini-zeile { display: flex; align-items: center; gap: 12px; }
+.abteilung-block { border-top: 1px solid var(--linie); } .abteilung-block .zeile:first-child { border-top: 0; } .abteilung-block .zeile:first-child input { font-weight: 600; }

@@ -12,6 +12,14 @@ interface Basis {
   geloescht?: boolean
 }
 
+/** Schulabteilung (z. B. Sek I, Sek II, Berufsschule) mit eigenem Notenschluss */
+export interface Abteilung {
+  id: string
+  name: string
+  notenschlussHJ1?: string
+  notenschlussHJ2?: string
+}
+
 export interface Schuljahr extends Basis {
   typ: 'schuljahr'
   name: string
@@ -21,6 +29,8 @@ export interface Schuljahr extends Basis {
   /** Kürzel wie 'HE' – bestimmt die Feiertage */
   bundesland?: string
   ferien?: Ferien[]
+  /** Abteilungen mit eigenen Notenschlussterminen; ohne eigenes Datum gilt der Termin des Schuljahrs */
+  abteilungen?: Abteilung[]
 }
 
 export interface Lerngruppe extends Basis {
@@ -41,6 +51,7 @@ export interface Lerngruppe extends Basis {
   symbol?: string
   /** Prozessnoten (HeLP Desk) aktiviert – standardmäßig aus */
   prozessnoten?: boolean
+  abteilungId?: string
 }
 
 export interface Schueler extends Basis {

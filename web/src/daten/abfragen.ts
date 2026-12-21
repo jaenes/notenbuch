@@ -1,8 +1,8 @@
-import type { Datensatz, Eintrag, Kategorie, Leistung, Lerngruppe, Schueler, Schuljahr, Ueberschreibung } from './modell'
+import type { Abteilung, Datensatz, Eintrag, Kategorie, Leistung, Lerngruppe, Schueler, Schuljahr, Ueberschreibung } from './modell'
 import type { Rechenregeln } from '../kern/notenformat'
 import { standardSchluessel, wertAusPunkten, type Notenschluessel } from '../kern/schluessel'
 import { berechne, type EintragDaten, type Ergebnis, type Ueberschreibungen } from '../kern/rechner'
-import { uebersicht, heuteISO, type LeistungInfo, type Punkt } from '../kern/notenschluss'
+import { uebersicht, heuteISO, tageBis, type LeistungInfo, type Punkt } from '../kern/notenschluss'
 import { Schulkalender } from '../kern/schultage'
 
 const nachName = (a: Schueler, b: Schueler) =>
@@ -173,10 +173,49 @@ export class Abfragen {
     return new Schulkalender(sj.bundesland ?? 'HE', sj.ferien ?? [])
   }
 
-  /** Schultage bis zum Notenschluss (heute mitgezählt). */
-  schultageBisNotenschluss(sj: Schuljahr, hj: 1 | 2, heute = heuteISO()): number | undefined {
-    const ns = hj === 1 ? sj.notenschlussHJ1 : sj.notenschlussHJ2
-    return ns ? this.kalender(sj).schultageBis(heute, ns) : undefined
+  /** Schultage von heute bis zu einem Datum (heute mitgezählt). */
+  schultageBis(sj: Schuljahr, datum: string, heute = heuteISO()): number {
+    return this.kalender(sj).schultageBis(heute, datum)
+  }
+
+  abteilung(lg: Lerngruppe): Abteilung | undefined {
+    if (!lg.abteilungId) return undefined
+    return this.get<Schuljahr>(lg.schuljahrId)?.abteilungen?.find((a) => a.id === lg.abteilungId)
+  }
+
+  /** Notenschluss, der für diese Lerngruppe gilt: eigener Termin der Abteilung, sonst der des Schuljahrs. */
+  notenschluss(lg: Lerngruppe, hj: 1 | 2): string | undefined {
+    const sj = this.get<Schuljahr>(lg.schuljahrId)
+    const a = this.abteilung(lg)
+    const eigen = a ? (hj === 1 ? a.notenschlussHJ1 : a.notenschlussHJ2) : undefined
+    return eigen ?? (hj === 1 ? sj?.notenschlussHJ1 : sj?.notenschlussHJ2)
+  }
+
+  /** Halbjahr, in dem die Lerngruppe gerade ist (2 ab zwei Wochen nach ihrem 1. Notenschluss). */
+  halbjahrVon(lg: Lerngruppe, heute = heuteISO()): 1 | 2 {
+    return aktuellesHalbjahrAus(this.notenschluss(lg, 1), heute)
+  }
+
+  /**
+   * Notenschluss-Termine eines Schuljahrs für den Startbildschirm:
+   * je Abteilung (mit ihren Lerngruppen) plus „ohne Abteilung“, nur wenn dort Lerngruppen sind.
+   */
+  termine(sj: Schuljahr, heute = heuteISO()): Termin[] {
+    const lgs = this.lerngruppen(sj.id)
+    const gueltig = new Set((sj.abteilungen ?? []).map((a) => a.id))
+    const liste: Termin[] = []
+    for (const a of sj.abteilungen ?? []) {
+      const eigene = lgs.filter((lg) => lg.abteilungId === a.id)
+      if (!eigene.length) continue
+      const hj = this.halbjahrVon(eigene[0], heute)
+      liste.push({ titel: a.name, abteilungId: a.id, hj, datum: this.notenschluss(eigene[0], hj), lerngruppen: eigene })
+    }
+    const ohne = lgs.filter((lg) => !lg.abteilungId || !gueltig.has(lg.abteilungId))
+    if (ohne.length || !liste.length) {
+      const hj = aktuellesHalbjahrAus(sj.notenschlussHJ1, heute)
+      liste.push({ titel: liste.length ? 'Ohne Abteilung' : undefined, hj, datum: hj === 1 ? sj.notenschlussHJ1 : sj.notenschlussHJ2, lerngruppen: ohne })
+    }
+    return liste
   }
 
   /** Anzahl zählender Noten eines Schülers im Halbjahr (gewertet, mit Wert, Gewicht > 0, nicht geplant). */
@@ -229,12 +268,29 @@ export class Abfragen {
     const leer = this.kategorien(lg.id)
       .filter((k) => k.gewicht > 0 && !this.leistungen(lg.id, hj, k.id).some((l) => !l.geplant))
       .map((k) => k.name)
-    return uebersicht(hj === 1 ? sj?.notenschlussHJ1 : sj?.notenschlussHJ2, heute, infos, namen, leer, {
-      schultage: sj ? this.schultageBisNotenschluss(sj, hj, heute) : undefined,
+    const ns = this.notenschluss(lg, hj)
+    return uebersicht(ns, heute, infos, namen, leer, {
+      schultage: sj && ns ? this.schultageBis(sj, ns, heute) : undefined,
       mindest: this.mindestNoten(lg),
       zuWenig: this.zuWenigNoten(lg, hj),
     })
   }
+}
+
+export interface Termin {
+  /** Name der Abteilung; undefined, wenn es keine Abteilungen gibt */
+  titel?: string
+  abteilungId?: string
+  hj: 1 | 2
+  datum?: string
+  lerngruppen: Lerngruppe[]
+}
+
+/** 2. Halbjahr ab zwei Wochen nach dem 1. Notenschluss; ohne Termin nach Kalender (Feb–Jul). */
+export function aktuellesHalbjahrAus(notenschlussHJ1: string | undefined, heute = heuteISO()): 1 | 2 {
+  if (notenschlussHJ1) return tageBis(notenschlussHJ1, heute) < -14 ? 2 : 1
+  const m = Number(heute.slice(5, 7))
+  return m >= 2 && m <= 7 ? 2 : 1
 }
 
 function eltern(d: Datensatz): string[] {

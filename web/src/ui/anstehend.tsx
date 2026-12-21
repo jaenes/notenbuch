@@ -2,6 +2,7 @@ import { useDaten } from '../daten/store'
 import { useState } from 'react'
 import { Gruppe, Segment, useBlatt } from './basis'
 import { tageBis, heuteISO, kurzDatum, type Punkt } from '../kern/notenschluss'
+import { aktuellesHalbjahrAus } from '../daten/abfragen'
 import type { Lerngruppe, Schuljahr } from '../daten/modell'
 import { geheZu } from '../App'
 import { SchuljahrFormular } from './formulare'
@@ -14,9 +15,7 @@ export function PunktZeile({ p }: { p: Punkt }) {
 }
 
 export function aktuellesHalbjahr(notenschlussHJ1?: string): 1 | 2 {
-  if (notenschlussHJ1) return tageBis(notenschlussHJ1, heuteISO()) < -14 ? 2 : 1
-  const m = new Date().getMonth() + 1
-  return m >= 2 && m <= 7 ? 2 : 1
+  return aktuellesHalbjahrAus(notenschlussHJ1)
 }
 
 const datumLang = (iso: string) => new Date(iso + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -36,21 +35,25 @@ export function GesamtAnstehend({ zurueck }: { zurueck: boolean }) {
             <div className="leer"><div style={{ fontSize: 44 }}>📒</div><h3>Willkommen im Notenbuch</h3>
               <p>Lege links ein Schuljahr und deine Lerngruppen an – oder probiere es erst mit Beispieldaten aus.</p></div>
           ) : (() => {
-            const hj = aktuellesHalbjahr(sj.notenschlussHJ1)
+            const termine = q.termine(sj)
             return (
               <>
-                <Gruppe titel={`Schuljahr ${sj.name}`}>
-                  <Countdown sj={sj} hj={hj} />
-                </Gruppe>
-                {q.lerngruppen(sj.id).map((lg) => {
-                  const punkte = q.anstehend(lg, hj).slice(1).filter((p) => p.dringlichkeit >= 1)
-                  return (
-                    <Gruppe key={lg.id} titel={<button className="link" onClick={() => geheZu({ seite: 'lg', id: lg.id })}>{lg.name}{lg.fach ? ` · ${lg.fach}` : ''} ›</button>}>
-                      {punkte.length ? punkte.map((p, i) => <PunktZeile key={i} p={p} />)
-                        : <div className="hinweis"><span>✅</span><span style={{ color: 'var(--gruen)' }}>Alles erledigt</span></div>}
+                {termine.map((t) => (
+                  <div key={t.abteilungId ?? 'ohne'}>
+                    <Gruppe titel={t.titel ? `${t.titel} · Schuljahr ${sj.name}` : `Schuljahr ${sj.name}`}>
+                      <Countdown sj={sj} hj={t.hj} ns={t.datum} />
                     </Gruppe>
-                  )
-                })}
+                    {t.lerngruppen.map((lg) => {
+                      const punkte = q.anstehend(lg, q.halbjahrVon(lg)).slice(1).filter((p) => p.dringlichkeit >= 1)
+                      return (
+                        <Gruppe key={lg.id} titel={<button className="link" onClick={() => geheZu({ seite: 'lg', id: lg.id })}>{lg.symbol ? `${lg.symbol} ` : ''}{lg.name}{lg.fach ? ` · ${lg.fach}` : ''} ›</button>}>
+                          {punkte.length ? punkte.map((p, i) => <PunktZeile key={i} p={p} />)
+                            : <div className="hinweis"><span>✅</span><span style={{ color: 'var(--gruen)' }}>Alles erledigt</span></div>}
+                        </Gruppe>
+                      )
+                    })}
+                  </div>
+                ))}
               </>
             )
           })()}
@@ -60,10 +63,9 @@ export function GesamtAnstehend({ zurueck }: { zurueck: boolean }) {
   )
 }
 
-export function Countdown({ sj, hj }: { sj: Schuljahr; hj: 1 | 2 }) {
+export function Countdown({ sj, hj, ns }: { sj: Schuljahr; hj: 1 | 2; ns?: string }) {
   const q = useDaten()
   const { oeffnen } = useBlatt()
-  const ns = hj === 1 ? sj.notenschlussHJ1 : sj.notenschlussHJ2
   if (!ns) {
     return (
       <div style={{ padding: '14px 16px' }} className="klein">
@@ -122,8 +124,9 @@ export function AnstehendTab({ lg, aktuell }: { lg: Lerngruppe; aktuell: 1 | 2 }
       <div style={{ marginBottom: 12 }}><Segment breit werte={[[1, '1. Halbjahr'], [2, '2. Halbjahr']]} wert={hj} setze={setHj} /></div>
       {sj && (
         <Gruppe>
-          <Countdown sj={sj} hj={hj} />
-          <div className="zeile"><button className="link" onClick={() => oeffnen(<SchuljahrFormular schuljahr={sj} />)}>Notenschluss und Ferien ändern</button></div>
+          {q.abteilung(lg) && <div className="zeile"><div className="label">Abteilung</div><span className="klein">{q.abteilung(lg)!.name}</span></div>}
+          <Countdown sj={sj} hj={hj} ns={q.notenschluss(lg, hj)} />
+          <div className="zeile"><button className="link" onClick={() => oeffnen(<SchuljahrFormular schuljahr={sj} />)}>Notenschluss, Abteilungen und Ferien ändern</button></div>
         </Gruppe>
       )}
       <Gruppe titel="Was noch ansteht">{q.anstehend(lg, hj).slice(1).map((p, i) => <PunktZeile key={i} p={p} />)}</Gruppe>

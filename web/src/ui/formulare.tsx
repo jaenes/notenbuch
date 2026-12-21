@@ -4,7 +4,7 @@ import { SymbolWahl, symbolVorschlag } from './symbol'
 import { BUNDESLAENDER, Schulkalender, ferienLaden, type Ferien } from '../kern/schultage'
 import { heuteISO } from '../kern/notenschluss'
 import { store } from '../daten/store'
-import { FARBEN, neueId, type Datensatz, type Kategorie, type Lerngruppe, type Schueler, type Schuljahr } from '../daten/modell'
+import { FARBEN, neueId, type Abteilung, type Datensatz, type Kategorie, type Lerngruppe, type Schueler, type Schuljahr } from '../daten/modell'
 import { skalaName, type Notenskala } from '../kern/notenformat'
 import { geheZu } from '../App'
 
@@ -17,10 +17,13 @@ export function SchuljahrFormular({ schuljahr }: { schuljahr?: Schuljahr }) {
   const [hj2, setHj2] = useState(schuljahr?.notenschlussHJ2 ?? '')
   const [land, setLand] = useState(schuljahr?.bundesland ?? 'HE')
   const [ferien, setFerien] = useState<Ferien[]>(schuljahr?.ferien ?? [])
+  const [abteilungen, setAbteilungen] = useState<Abteilung[]>(schuljahr?.abteilungen ?? [])
+  const setzeA = (i: number, a: Partial<Abteilung>) => setAbteilungen(abteilungen.map((x, j) => (j === i ? { ...x, ...a } : x)))
   const [laedt, setLaedt] = useState(false)
   const sichern = () => {
     const daten = {
       name: name.trim(), notenschlussHJ1: hj1 || undefined, notenschlussHJ2: hj2 || undefined,
+      abteilungen: abteilungen.map((a) => ({ ...a, name: a.name.trim() || 'Abteilung', notenschlussHJ1: a.notenschlussHJ1 || undefined, notenschlussHJ2: a.notenschlussHJ2 || undefined })),
       bundesland: land, ferien: ferien.filter((f) => f.von && f.bis).map((f) => (f.bis < f.von ? { ...f, bis: f.von } : f)).sort((x, y) => x.von.localeCompare(y.von)),
     }
     if (schuljahr) store.aendern(schuljahr, daten)
@@ -52,11 +55,31 @@ export function SchuljahrFormular({ schuljahr }: { schuljahr?: Schuljahr }) {
       <Gruppe titel="Schuljahr">
         <Zeile><input className="links" value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. 2026/27" /></Zeile>
       </Gruppe>
-      <Gruppe titel="Notenschluss" unter="Unter „Anstehend“ siehst du dann, was bis dahin noch fehlt – gezählt in Schultagen.">
+      <Gruppe titel={abteilungen.length ? 'Notenschluss (Standard)' : 'Notenschluss'} unter={abteilungen.length
+        ? 'Gilt für Lerngruppen ohne Abteilung und für Abteilungen, die kein eigenes Datum haben.'
+        : 'Unter „Anstehend“ siehst du dann, was bis dahin noch fehlt – gezählt in Schultagen.'}>
         <Zeile label="1. Halbjahr"><input type="date" value={hj1} onChange={(e) => setHj1(e.target.value)} /></Zeile>
         {hj1 && <div className="zeile"><span className="sehrklein">{vorschau(hj1)}</span></div>}
         <Zeile label="2. Halbjahr"><input type="date" value={hj2} onChange={(e) => setHj2(e.target.value)} /></Zeile>
         {hj2 && <div className="zeile"><span className="sehrklein">{vorschau(hj2)}</span></div>}
+      </Gruppe>
+      <Gruppe titel="Abteilungen" unter="Haben Abteilungen unterschiedliche Notenschlusstermine, lege sie hier an. Jede Lerngruppe ordnest du dann unter „Gewichtung → Lerngruppe“ (oder beim Anlegen) einer Abteilung zu. Leeres Datum = Standardtermin oben.">
+        {abteilungen.map((a, i) => (
+          <div key={a.id} className="abteilung-block">
+            <div className="zeile">
+              <input className="links" value={a.name} onChange={(e) => setzeA(i, { name: e.target.value })} aria-label="Name der Abteilung" placeholder="z. B. Abteilung 1" />
+              <button className="symbol" aria-label="Abteilung entfernen" style={{ color: 'var(--rot)' }} onClick={() => {
+                if (bestaetigen(`„${a.name}“ entfernen? Ihre Lerngruppen bekommen dann den Standardtermin.`)) setAbteilungen(abteilungen.filter((_, j) => j !== i))
+              }}>✕</button>
+            </div>
+            <Zeile label="1. Halbjahr"><input type="date" value={a.notenschlussHJ1 ?? ''} onChange={(e) => setzeA(i, { notenschlussHJ1: e.target.value })} /></Zeile>
+            {a.notenschlussHJ1 && <div className="zeile"><span className="sehrklein">{vorschau(a.notenschlussHJ1)}</span></div>}
+            <Zeile label="2. Halbjahr"><input type="date" value={a.notenschlussHJ2 ?? ''} onChange={(e) => setzeA(i, { notenschlussHJ2: e.target.value })} /></Zeile>
+            {a.notenschlussHJ2 && <div className="zeile"><span className="sehrklein">{vorschau(a.notenschlussHJ2)}</span></div>}
+          </div>
+        ))}
+        <div className="zeile"><button className="link" onClick={() =>
+          setAbteilungen([...abteilungen, { id: neueId(), name: `Abteilung ${abteilungen.length + 1}` }])}>＋ Abteilung hinzufügen</button></div>
       </Gruppe>
       <Gruppe titel="Bundesland" unter="Bestimmt die gesetzlichen Feiertage, die nicht als Schultage zählen.">
         <Zeile label="Bundesland">
@@ -123,6 +146,7 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
   const [symbol, setSymbol] = useState<string | undefined>()
   const [symbolGewaehlt, setSymbolGewaehlt] = useState(false)
   const [prozess, setProzess] = useState(false)
+  const [abteilungId, setAbteilungId] = useState('')
   const sym = symbolGewaehlt ? symbol : symbolVorschlag(fach)
   /** Kategorien der Vorlage, bei Prozessnoten ergänzt um 20 % „Prozessnoten“ */
   const kategorien = (): [string, number][] => {
@@ -135,7 +159,7 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
     const lg: Lerngruppe = {
       typ: 'lerngruppe', id: neueId(), geaendert: 0, schuljahrId: schuljahr.id, name: name.trim(), fach: fach.trim(), farbe, skala,
       tendenz: 0.25, rundungsgrenze: 0.5, leereKategorienUmverteilen: true, jahresnoteAusBeidenHalbjahren: false,
-      symbol: sym, prozessnoten: prozess || undefined,
+      symbol: sym, prozessnoten: prozess || undefined, abteilungId: abteilungId || undefined,
     }
     const alle: Datensatz[] = [lg]
     kategorien().forEach(([n, g], i) =>
@@ -152,6 +176,14 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
       <Gruppe titel="Lerngruppe">
         <Zeile><input className="links" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Klasse/Kurs, z. B. 7b" /></Zeile>
         <Zeile><input className="links" value={fach} onChange={(e) => setFach(e.target.value)} placeholder="Fach" /></Zeile>
+        {(schuljahr.abteilungen?.length ?? 0) > 0 && (
+          <Zeile label="Abteilung">
+            <select value={abteilungId} onChange={(e) => setAbteilungId(e.target.value)}>
+              <option value="">keine (Standardtermin)</option>
+              {schuljahr.abteilungen!.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </Zeile>
+        )}
         <Zeile label="Skala">
           <select value={skala} onChange={(e) => setSkala(e.target.value as Notenskala)}>
             {Object.entries(skalaName).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

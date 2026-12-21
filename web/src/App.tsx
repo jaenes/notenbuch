@@ -3,7 +3,7 @@ import { BlattStapel, Toast, useBlatt, useBreit } from './ui/basis'
 import { useDaten } from './daten/store'
 import { useVerbindung } from './daten/verbindung'
 import { FARBEN, type Lerngruppe, type Schuljahr } from './daten/modell'
-import { GesamtAnstehend, aktuellesHalbjahr } from './ui/anstehend'
+import { GesamtAnstehend } from './ui/anstehend'
 import { heuteISO, kurzDatum } from './kern/notenschluss'
 import { LerngruppeSeite } from './ui/lerngruppe'
 import { SchuljahrFormular, LerngruppeFormular } from './ui/formulare'
@@ -81,17 +81,25 @@ function SyncAnzeige() {
 
 function MiniCountdown({ sj }: { sj: Schuljahr }) {
   const q = useDaten()
-  const hj = aktuellesHalbjahr(sj.notenschlussHJ1)
-  const ns = hj === 1 ? sj.notenschlussHJ1 : sj.notenschlussHJ2
-  if (!ns || ns < heuteISO()) return null
-  const st = q.schultageBisNotenschluss(sj, hj)!
-  const warnungen = q.lerngruppen(sj.id).reduce((n, lg) => n + q.anstehend(lg, hj).slice(1).filter((p) => p.dringlichkeit >= 2).length, 0)
+  const heute = heuteISO()
+  const kommend = q.termine(sj).filter((t) => t.datum && t.datum >= heute)
+    .map((t) => ({ ...t, st: q.schultageBis(sj, t.datum!, heute) }))
+    .sort((a, b) => a.datum!.localeCompare(b.datum!))
+  if (!kommend.length) return null
+  const warnungen = q.lerngruppen(sj.id).reduce((n, lg) => n + q.anstehend(lg, q.halbjahrVon(lg)).slice(1).filter((p) => p.dringlichkeit >= 2).length, 0)
   return (
     <button className="mini-countdown" onClick={() => geheZu({ seite: 'anstehend' })}>
-      <span className={`zahl ${st <= 5 ? 'rot' : st <= 15 ? 'orange' : ''}`}>{st}</span>
-      <span className="text">
-        <strong>{st === 1 ? 'Schultag' : 'Schultage'} bis Notenschluss</strong>
-        <span className="klein">{hj}. Halbjahr · {kurzDatum(ns)}{warnungen ? ` · ⚠️ ${warnungen} offen` : ''}</span>
+      <span className="text" style={{ gap: 6 }}>
+        {kommend.map((t) => (
+          <span key={t.abteilungId ?? 'ohne'} className="mini-zeile">
+            <span className={`zahl ${t.st <= 5 ? 'rot' : t.st <= 15 ? 'orange' : ''}`}>{t.st}</span>
+            <span style={{ display: 'flex', flexDirection: 'column' }}>
+              <strong>{t.st === 1 ? 'Schultag' : 'Schultage'}{t.titel ? ` · ${t.titel}` : ' bis Notenschluss'}</strong>
+              <span className="klein">{t.hj}. Halbjahr · {kurzDatum(t.datum!)}</span>
+            </span>
+          </span>
+        ))}
+        {warnungen > 0 && <span className="klein">⚠️ {warnungen} dringende Punkte offen</span>}
       </span>
       <span className="klein" aria-hidden>›</span>
     </button>
@@ -128,7 +136,7 @@ function Seitenleiste({ route }: { route: Route }) {
                 : <span className="punkt" style={{ background: FARBEN[lg.farbe] ?? FARBEN.blau }} />}
               <span style={{ display: 'flex', flexDirection: 'column' }}>
                 <strong>{lg.name}</strong>
-                {lg.fach && <span className="klein">{lg.fach}</span>}
+                {(lg.fach || q.abteilung(lg)) && <span className="klein">{[lg.fach, q.abteilung(lg)?.name].filter(Boolean).join(' · ')}</span>}
               </span>
             </button>
           ))}
