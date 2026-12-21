@@ -109,7 +109,13 @@ export async function verbindungStarten() {
     neuerSchnappschuss()
   })
   const s = holeSync()!
-  if (angemeldetAls && (await s.gemerktenSchluesselLaden())) void s.jetzt()
+  if (angemeldetAls && (await s.gemerktenSchluesselLaden())) {
+    // Wurde das Notenbuch-Passwort auf einem anderen Gerät geändert, passt der gemerkte Schlüssel nicht mehr
+    let passt = true
+    try { passt = await s.schluesselPruefen() } catch { /* offline: später erneut */ }
+    if (passt) void s.jetzt()
+    else linkMeldung = 'Das Notenbuch-Passwort wurde auf einem anderen Gerät geändert. Bitte das neue Notenbuch-Passwort eingeben.'
+  }
   neuerSchnappschuss()
 }
 
@@ -175,4 +181,18 @@ export async function bestaetigungErneutSenden(email: string): Promise<string> {
   if (!sb) return 'Supabase ist noch nicht eingerichtet.'
   const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: location.origin + location.pathname } })
   return error ? fehlerText(error.message) : 'Bestätigungs-Mail ist unterwegs. Bitte auch im Spam-Ordner nachsehen, dann den Link anklicken und hier „Anmelden“.'
+}
+
+export async function notenbuchPasswortAendern(passwort: string): Promise<string | null> {
+  const s = holeSync()
+  if (!s) return 'Supabase ist noch nicht eingerichtet.'
+  try {
+    await s.neuVerschluesseln(passwort.trim())
+    linkMeldung = 'Neues Notenbuch-Passwort ist aktiv. Auf anderen Geräten musst du es beim nächsten Öffnen eingeben.'
+    neuerSchnappschuss()
+    return null
+  } catch (e) {
+    neuerSchnappschuss()
+    return fehlerText(e instanceof Error ? e.message : String(e)) + ' – Deine Daten auf diesem Gerät sind unverändert. Bitte „Jetzt synchronisieren“ oder den Wechsel erneut versuchen.'
+  }
 }

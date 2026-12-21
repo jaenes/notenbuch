@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Gruppe, Zeile, bestaetigen, zeigeHinweis } from './basis'
 import { geheZu } from '../App'
-import { abmelden, anmelden, bestaetigungErneutSenden, entsperren, fehlerText, holeSync, linkMeldungGelesen, neuesKontoPasswort, passwortVergessen, profilVorhanden, useVerbindung } from '../daten/verbindung'
+import { abmelden, anmelden, bestaetigungErneutSenden, entsperren, fehlerText, holeSync, linkMeldungGelesen, neuesKontoPasswort, notenbuchPasswortAendern, passwortVergessen, profilVorhanden, useVerbindung } from '../daten/verbindung'
 import { supabaseKonfig, supabaseKonfigSpeichern } from '../daten/supabase'
 import { store } from '../daten/store'
 import { entschluesseln, neuesSalz, schluesselAus, verschluesseln } from '../daten/krypto'
@@ -165,7 +165,39 @@ function Status() {
           await abmelden(loeschen)
         }}>Abmelden</button>
       </Zeile>
+      <Zeile><span className="klein">Konto-Passwort ändern: abmelden und „Konto-Passwort vergessen?“ nutzen.</span></Zeile>
+      <NotenbuchPasswortAendern />
     </Gruppe>
+  )
+}
+
+function NotenbuchPasswortAendern() {
+  const [offen, setOffen] = useState(false)
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+  if (!offen) return <Zeile><button className="link" onClick={() => setOffen(true)}>Notenbuch-Passwort ändern …</button></Zeile>
+  return (
+    <div className="pw-aendern">
+      <b>Neues Notenbuch-Passwort</b>
+      <p className="klein">Dieses Gerät verschlüsselt alle Noten mit dem neuen Passwort neu und ersetzt die Daten auf dem Server. Das alte Passwort brauchst du dafür nicht. Andere Geräte fragen danach nach dem neuen Passwort. Lade vorher zur Sicherheit unten eine Sicherung herunter.</p>
+      <input className="feld" type="password" autoComplete="new-password" name="notenbuch-neu" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Neues Notenbuch-Passwort (mind. 10 Zeichen)" />
+      <input className="feld" type="password" autoComplete="new-password" name="notenbuch-neu-2" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="Wiederholen" />
+      {fehler && <div className="hinweis" style={{ color: 'var(--rot)' }}>{fehler}</div>}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button className="knopf primaer" disabled={laeuft || pw.trim().length < 10 || pw !== pw2} onClick={async () => {
+          if (!bestaetigen('Notenbuch-Passwort jetzt ändern? Alle Daten werden neu verschlüsselt und auf dem Server ersetzt.')) return
+          setLaeuft(true); setFehler(null)
+          const f = await notenbuchPasswortAendern(pw)
+          setLaeuft(false)
+          if (f) setFehler(f)
+          else { zeigeHinweis('Neues Notenbuch-Passwort ist aktiv.'); setOffen(false); setPw(''); setPw2('') }
+        }}>{laeuft ? 'Verschlüssele neu …' : 'Passwort ändern'}</button>
+        <button className="knopf" disabled={laeuft} onClick={() => { setOffen(false); setPw(''); setPw2(''); setFehler(null) }}>Abbrechen</button>
+        {pw2 && pw2 !== pw && <span className="klein ungueltig">stimmt nicht überein</span>}
+      </div>
+    </div>
   )
 }
 

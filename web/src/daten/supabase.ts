@@ -48,6 +48,14 @@ export class SupabaseBackend implements Backend {
     if (error) throw new Error(error.message)
   }
 
+  async allesLoeschen() {
+    // RLS beschränkt auf eigene Zeilen; der Filter ist nur nötig, weil delete() einen verlangt
+    const a = await this.sb.from('notenbuch_daten').delete().neq('id', '')
+    if (a.error) throw new Error(a.error.message)
+    const b = await this.sb.from('notenbuch_profil').delete().not('salz', 'is', null)
+    if (b.error) throw new Error(b.error.message)
+  }
+
   async holen(seit: string | null, limit: number): Promise<ServerZeile[]> {
     let q = this.sb.from('notenbuch_daten').select('id, geaendert, geloescht, iv, daten, server_zeit').order('server_zeit').limit(limit)
     if (seit) q = q.gt('server_zeit', seit)

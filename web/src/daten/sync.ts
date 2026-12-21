@@ -22,6 +22,8 @@ export interface Backend {
   hochladen(zeilen: ServerZeile[]): Promise<void>
   /** Zeilen mit server_zeit > seit, aufsteigend sortiert. */
   holen(seit: string | null, limit: number): Promise<ServerZeile[]>
+  /** Alle eigenen Daten und das Profil auf dem Server löschen (für neues Notenbuch-Passwort). */
+  allesLoeschen(): Promise<void>
 }
 
 export type SyncStatus =
@@ -56,6 +58,46 @@ export class Sync {
     this.key = key
     await this.store.setzeMeta('syncSchluessel', key) // CryptoKey wird nicht exportierbar in IndexedDB gemerkt
     return 'ok'
+  }
+
+  /**
+   * Neues Notenbuch-Passwort: erst alles vom Server holen, dann Server leeren,
+   * neues Profil anlegen und alle Datensätze mit dem neuen Schlüssel hochladen.
+   * Geht nur auf einem entsperrten Gerät (hat alle Daten im Klartext).
+   */
+  async neuVerschluesseln(passwort: string): Promise<void> {
+    if (!this.key) throw new Error('Erst entsperren.')
+    while (this.laeuft) await new Promise((r) => setTimeout(r, 100))
+    this.laeuft = true
+    this.setze({ art: 'laeuft' })
+    try {
+      await this.herunterladen()
+      const salz = neuesSalz()
+      const key = await schluesselAus(passwort, salz)
+      const pruefwert = await pruefwertErzeugen(key)
+      await this.backend.allesLoeschen()
+      await this.backend.speichereProfil({ salz, pruefwert })
+      this.key = key
+      await this.store.setzeMeta('syncSchluessel', key)
+      await this.store.setzeMeta('syncSeit', null)
+      await this.store.allesAlsGeaendert()
+      await this.hochladen()
+      this.setze({ art: 'bereit', zuletzt: Date.now(), ungesendet: this.store.anzahlUngesendet() })
+    } catch (e) {
+      this.setze({ art: 'fehler', text: e instanceof Error ? e.message : String(e) })
+      throw e
+    } finally {
+      this.laeuft = false
+    }
+  }
+
+  /** Passt der gemerkte Schlüssel noch zum Profil auf dem Server? Sonst sperren (Passwort wurde woanders geändert). */
+  async schluesselPruefen(): Promise<boolean> {
+    if (!this.key) return false
+    const profil = await this.backend.holeProfil()
+    if (profil && (await passwortStimmt(this.key, profil.pruefwert))) return true
+    await this.sperren()
+    return false
   }
 
   /** Gibt es schon ein erstes Gerät (Profil auf dem Server)? */

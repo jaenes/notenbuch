@@ -119,6 +119,13 @@ export class Store {
 
   // ---- Für den Sync ----
 
+  /** Alles (auch Grabsteine) als ungesendet markieren – z. B. nach neuem Notenbuch-Passwort. */
+  async allesAlsGeaendert() {
+    const alle = [...this.map.values()]
+    for (const d of alle) this.dirty.add(d.id)
+    await this.db.records.bulkPut(alle.map((d) => ({ id: d.id, typ: d.typ, dirty: 1 as const, daten: d })))
+  }
+
   geaenderte(): Datensatz[] {
     return [...this.dirty].map((id) => this.map.get(id)!).filter(Boolean)
   }

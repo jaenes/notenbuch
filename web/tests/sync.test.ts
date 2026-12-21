@@ -19,6 +19,7 @@ class FakeServer implements Backend {
       this.zeilen.set(z.id, { ...z, server_zeit: new Date(Date.UTC(2030, 0, 1) + this.uhr * 60_000).toISOString() })
     }
   }
+  async allesLoeschen() { this.zeilen.clear(); this.profil = null }
   async holen(seit: string | null, limit: number) {
     return [...this.zeilen.values()]
       .filter((z) => !seit || z.server_zeit! > seit)
@@ -82,5 +83,33 @@ describe('Sync', () => {
     await new Sync(s, server).entsperren('pw')
     const neu = new Sync(s, server)
     expect(await neu.gemerktenSchluesselLaden()).toBe(true)
+  })
+
+  it('neues Notenbuch-Passwort: alles neu verschlüsselt, alte Geräte werden gesperrt', async () => {
+    const server = new FakeServer()
+    const mac = new Store('mac-neu'); await mac.laden()
+    const ipad = new Store('ipad-neu'); await ipad.laden()
+    const syncMac = new Sync(mac, server); const syncIpad = new Sync(ipad, server)
+    await syncMac.entsperren('altes-passwort'); await syncIpad.entsperren('altes-passwort')
+    const sj = neuesSchuljahr(mac, 'Schuljahr A')
+    const weg = neuesSchuljahr(mac, 'Gelöscht'); mac.loeschen(weg.id)
+    await syncMac.jetzt()
+
+    await syncMac.neuVerschluesseln('neues-passwort')
+    expect(server.zeilen.size).toBe(2) // inkl. Grabstein
+
+    // altes Gerät merkt, dass sein Schlüssel nicht mehr passt
+    expect(await syncIpad.schluesselPruefen()).toBe(false)
+    expect(syncIpad.entsperrt).toBe(false)
+    expect(await syncIpad.entsperren('altes-passwort')).toBe('falsch')
+
+    // neues Gerät mit neuem Passwort bekommt alles
+    const neu = new Store('ipad-neu-2'); await neu.laden()
+    const syncNeu = new Sync(neu, server)
+    expect(await syncNeu.entsperren('neues-passwort')).toBe('ok')
+    await syncNeu.jetzt()
+    expect(neu.get<Schuljahr>(sj.id)?.name).toBe('Schuljahr A')
+    expect(neu.get(weg.id)).toBeUndefined()
+    expect(await syncMac.schluesselPruefen()).toBe(true)
   })
 })
