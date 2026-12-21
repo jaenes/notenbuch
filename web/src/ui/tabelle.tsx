@@ -112,6 +112,9 @@ export function Tabelle({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
     return <td key={key} className={sp.art !== 'leistung' ? 'schnitt-spalte' : ''} style={{ height: 40, fontSize: 13 }}><Note wert={w} regeln={regeln} dezimal /></td>
   }
 
+  const zuWenig = q.zuWenigNoten(lg, hj)
+  const mindest = q.mindestNoten(lg)
+
   return (
     <div className="tabelle-wrap">
       <table className="noten">
@@ -131,7 +134,9 @@ export function Tabelle({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
                   <Avatar s={s} groesse={30} />
                   <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                     <strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{s.nachname}</strong>
-                    <span className="sehrklein" style={{ whiteSpace: 'nowrap' }}>{s.vorname}</span>
+                    <span className="sehrklein" style={{ whiteSpace: 'nowrap' }}>{s.vorname}
+                      {zuWenig[s.id] != null && <span className="zu-wenig" title={`Erst ${zuWenig[s.id]} von mindestens ${mindest} Noten`}>⚠︎ {zuWenig[s.id]}/{mindest}</span>}
+                    </span>
                   </span>
                 </button>
               </td>

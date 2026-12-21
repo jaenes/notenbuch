@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { Blatt, Gruppe, Zeile, bestaetigen, useBlatt } from './basis'
+import { Blatt, Gruppe, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
+import { BUNDESLAENDER, Schulkalender, ferienLaden, type Ferien } from '../kern/schultage'
+import { heuteISO } from '../kern/notenschluss'
 import { store } from '../daten/store'
 import { FARBEN, neueId, type Datensatz, type Kategorie, type Lerngruppe, type Schueler, type Schuljahr } from '../daten/modell'
 import { skalaName, type Notenskala } from '../kern/notenformat'
@@ -8,16 +10,40 @@ import { geheZu } from '../App'
 export function SchuljahrFormular({ schuljahr }: { schuljahr?: Schuljahr }) {
   const { schliessen } = useBlatt()
   const jetzt = new Date()
-  const start = jetzt.getMonth() >= 7 ? jetzt.getFullYear() : jetzt.getFullYear() - 1
+  const start = schuljahr ? Number(schuljahr.beginn.slice(0, 4)) : jetzt.getMonth() >= 7 ? jetzt.getFullYear() : jetzt.getFullYear() - 1
   const [name, setName] = useState(schuljahr?.name ?? `${start}/${String(start + 1).slice(2)}`)
   const [hj1, setHj1] = useState(schuljahr?.notenschlussHJ1 ?? '')
   const [hj2, setHj2] = useState(schuljahr?.notenschlussHJ2 ?? '')
+  const [land, setLand] = useState(schuljahr?.bundesland ?? 'HE')
+  const [ferien, setFerien] = useState<Ferien[]>(schuljahr?.ferien ?? [])
+  const [laedt, setLaedt] = useState(false)
   const sichern = () => {
-    const daten = { name: name.trim(), notenschlussHJ1: hj1 || undefined, notenschlussHJ2: hj2 || undefined }
+    const daten = {
+      name: name.trim(), notenschlussHJ1: hj1 || undefined, notenschlussHJ2: hj2 || undefined,
+      bundesland: land, ferien: ferien.filter((f) => f.von && f.bis).map((f) => (f.bis < f.von ? { ...f, bis: f.von } : f)).sort((x, y) => x.von.localeCompare(y.von)),
+    }
     if (schuljahr) store.aendern(schuljahr, daten)
     else store.anlegen<Schuljahr>({ typ: 'schuljahr', beginn: `${start}-08-01`, ...daten })
     schliessen()
   }
+  const laden = async () => {
+    setLaedt(true)
+    try {
+      const neu = await ferienLaden(land, `${start}-08-01`, `${start + 1}-07-31`)
+      if (!neu.length) zeigeHinweis('Für diesen Zeitraum sind noch keine Ferien veröffentlicht.')
+      else {
+        setFerien(neu)
+        zeigeHinweis(`${neu.length} Ferienabschnitte geladen – bitte prüfen und sichern.`)
+      }
+    } catch (e) {
+      zeigeHinweis(e instanceof Error ? e.message : 'Ferien konnten nicht geladen werden.')
+    } finally {
+      setLaedt(false)
+    }
+  }
+  const setzeF = (i: number, a: Partial<Ferien>) => setFerien(ferien.map((f, j) => (j === i ? { ...f, ...a } : f)))
+  const kal = new Schulkalender(land, ferien)
+  const vorschau = (ns: string) => (ns ? `${kal.schultageBis(`${start}-08-01` > heuteISO() ? `${start}-08-01` : heuteISO(), ns)} Schultage ab heute` : '')
   return (
     <Blatt titel={schuljahr ? 'Schuljahr' : 'Neues Schuljahr'}
       links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
@@ -25,9 +51,34 @@ export function SchuljahrFormular({ schuljahr }: { schuljahr?: Schuljahr }) {
       <Gruppe titel="Schuljahr">
         <Zeile><input className="links" value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. 2026/27" /></Zeile>
       </Gruppe>
-      <Gruppe titel="Notenschluss" unter="Unter „Anstehend“ siehst du dann, was bis dahin noch fehlt.">
+      <Gruppe titel="Notenschluss" unter="Unter „Anstehend“ siehst du dann, was bis dahin noch fehlt – gezählt in Schultagen.">
         <Zeile label="1. Halbjahr"><input type="date" value={hj1} onChange={(e) => setHj1(e.target.value)} /></Zeile>
+        {hj1 && <div className="zeile"><span className="sehrklein">{vorschau(hj1)}</span></div>}
         <Zeile label="2. Halbjahr"><input type="date" value={hj2} onChange={(e) => setHj2(e.target.value)} /></Zeile>
+        {hj2 && <div className="zeile"><span className="sehrklein">{vorschau(hj2)}</span></div>}
+      </Gruppe>
+      <Gruppe titel="Bundesland" unter="Bestimmt die gesetzlichen Feiertage, die nicht als Schultage zählen.">
+        <Zeile label="Bundesland">
+          <select value={land} onChange={(e) => setLand(e.target.value)}>
+            {Object.entries(BUNDESLAENDER).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+          </select>
+        </Zeile>
+      </Gruppe>
+      <Gruppe titel="Ferien und freie Tage"
+        unter="„Ferien laden“ holt die offiziellen Schulferien von openholidaysapi.org (es wird nur Bundesland und Zeitraum gesendet). Bewegliche Ferientage, pädagogische Tage usw. trägst du selbst ein – ein einzelner Tag hat gleiches Von- und Bis-Datum.">
+        {ferien.map((f, i) => (
+          <div key={i} className="zeile ferien-zeile">
+            <input className="links" value={f.name} onChange={(e) => setzeF(i, { name: e.target.value })} aria-label="Bezeichnung" />
+            <input type="date" value={f.von} onChange={(e) => setzeF(i, { von: e.target.value, bis: f.bis && f.bis >= e.target.value ? f.bis : e.target.value })} aria-label="von" />
+            <span className="klein">–</span>
+            <input type="date" value={f.bis} onChange={(e) => setzeF(i, { bis: e.target.value })} aria-label="bis" />
+            <button className="symbol" aria-label="Entfernen" onClick={() => setFerien(ferien.filter((_, j) => j !== i))}>✕</button>
+          </div>
+        ))}
+        <div className="zeile knopfreihe">
+          <button className="link" disabled={laedt} onClick={laden}>{laedt ? 'Lade …' : `⤓ Ferien ${BUNDESLAENDER[land]} laden`}</button>
+          <button className="link" onClick={() => setFerien([...ferien, { name: 'Freier Tag', von: heuteISO(), bis: heuteISO() }])}>＋ Freier Tag / Ferien</button>
+        </div>
       </Gruppe>
       {schuljahr && (
         <Gruppe>

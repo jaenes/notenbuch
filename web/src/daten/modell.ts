@@ -1,6 +1,7 @@
 import type { Notenskala } from '../kern/notenformat'
 import type { Notenschluessel } from '../kern/schluessel'
 import type { Eintragsstatus } from '../kern/rechner'
+import type { Ferien } from '../kern/schultage'
 
 // Jeder Datensatz ist flach und hat eine ID – so lässt er sich einzeln verschlüsseln und synchronisieren.
 
@@ -17,6 +18,9 @@ export interface Schuljahr extends Basis {
   beginn: string
   notenschlussHJ1?: string
   notenschlussHJ2?: string
+  /** Kürzel wie 'HE' – bestimmt die Feiertage */
+  bundesland?: string
+  ferien?: Ferien[]
 }
 
 export interface Lerngruppe extends Basis {
@@ -31,6 +35,8 @@ export interface Lerngruppe extends Basis {
   leereKategorienUmverteilen: boolean
   jahresnoteAusBeidenHalbjahren: boolean
   standardSchluessel?: Notenschluessel
+  /** Wie viele Noten jede Schülerin/jeder Schüler bis zum Notenschluss mindestens braucht (Standard 2). */
+  mindestNoten?: number
 }
 
 export interface Schueler extends Basis {

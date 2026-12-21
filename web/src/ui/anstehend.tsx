@@ -1,7 +1,7 @@
 import { useDaten } from '../daten/store'
 import { Gruppe, useBlatt } from './basis'
-import { tageBis, heuteISO, type Punkt } from '../kern/notenschluss'
-import type { Lerngruppe } from '../daten/modell'
+import { tageBis, heuteISO, kurzDatum, type Punkt } from '../kern/notenschluss'
+import type { Lerngruppe, Schuljahr } from '../daten/modell'
 import { geheZu } from '../App'
 import { SchuljahrFormular } from './formulare'
 import { LeistungDetail, LeistungFormular } from './leistung'
@@ -36,22 +36,13 @@ export function GesamtAnstehend({ zurueck }: { zurueck: boolean }) {
               <p>Lege links ein Schuljahr und deine Lerngruppen an – oder probiere es erst mit Beispieldaten aus.</p></div>
           ) : (() => {
             const hj = aktuellesHalbjahr(sj.notenschlussHJ1)
-            const ns = hj === 1 ? sj.notenschlussHJ1 : sj.notenschlussHJ2
-            const t = ns ? tageBis(ns, heuteISO()) : undefined
             return (
               <>
                 <Gruppe titel={`Schuljahr ${sj.name}`}>
-                  <div style={{ padding: '14px 16px' }}>
-                    {ns ? (
-                      <>
-                        <div style={{ fontSize: 48, fontWeight: 700 }}>{t! >= 0 ? t : '–'}</div>
-                        <div className="klein">{t! >= 0 ? `Tage bis zum Notenschluss (${hj}. Halbjahr, ${datumLang(ns)})` : `Notenschluss ${hj}. Halbjahr ist vorbei`}</div>
-                      </>
-                    ) : <div className="klein">Für das {hj}. Halbjahr ist kein Notenschluss eingetragen (links beim Schuljahr auf „Notenschluss“).</div>}
-                  </div>
+                  <Countdown sj={sj} hj={hj} />
                 </Gruppe>
                 {q.lerngruppen(sj.id).map((lg) => {
-                  const punkte = q.anstehend(lg, hj).filter((p) => p.dringlichkeit >= 1 && !p.text.includes('Notenschluss'))
+                  const punkte = q.anstehend(lg, hj).slice(1).filter((p) => p.dringlichkeit >= 1)
                   return (
                     <Gruppe key={lg.id} titel={<button className="link" onClick={() => geheZu({ seite: 'lg', id: lg.id })}>{lg.name}{lg.fach ? ` · ${lg.fach}` : ''} ›</button>}>
                       {punkte.length ? punkte.map((p, i) => <PunktZeile key={i} p={p} />)
@@ -68,19 +59,71 @@ export function GesamtAnstehend({ zurueck }: { zurueck: boolean }) {
   )
 }
 
+export function Countdown({ sj, hj }: { sj: Schuljahr; hj: 1 | 2 }) {
+  const q = useDaten()
+  const { oeffnen } = useBlatt()
+  const ns = hj === 1 ? sj.notenschlussHJ1 : sj.notenschlussHJ2
+  if (!ns) {
+    return (
+      <div style={{ padding: '14px 16px' }} className="klein">
+        Für das {hj}. Halbjahr ist kein Notenschluss eingetragen.{' '}
+        <button className="link" onClick={() => oeffnen(<SchuljahrFormular schuljahr={sj} />)}>Jetzt eintragen</button>
+      </div>
+    )
+  }
+  const heute = heuteISO()
+  const kal = q.kalender(sj)
+  const kalTage = tageBis(ns, heute)
+  const st = kal.schultageBis(heute, ns)
+  const stufe = kalTage < 0 ? 3 : st <= 5 ? 2 : st <= 15 ? 1 : 0
+  const ferien = kal.ferienBis(heute, ns)
+  const heuteFrei = kal.art(heute)
+  const ohneFerien = !(sj.ferien?.length)
+  return (
+    <div style={{ padding: '14px 16px' }}>
+      {kalTage < 0 ? (
+        <div className="klein">Notenschluss {hj}. Halbjahr war am {datumLang(ns)}.</div>
+      ) : (
+        <>
+          <div className={`countdown d${stufe}`}>
+            <span className="zahl-gross">{st}</span>
+            <span>{st === 1 ? 'Schultag' : 'Schultage'} bis zum Notenschluss</span>
+          </div>
+          <div className="klein" style={{ marginTop: 6 }}>
+            {hj}. Halbjahr · {datumLang(ns)} · {kalTage === 0 ? 'heute' : `${kalTage} Kalendertage`}
+            {heuteFrei.schultag ? ' · heute mitgezählt' : ` · heute frei (${heuteFrei.grund})`}
+          </div>
+          {ferien.length > 0 && (
+            <div className="ferien-chips">
+              {ferien.map((f, i) => <span key={i} className="ferien-chip">🏖 {f.name} {kurzDatum(f.von)}–{kurzDatum(f.bis)}</span>)}
+            </div>
+          )}
+          {ohneFerien && (
+            <div className="sehrklein" style={{ marginTop: 8 }}>
+              ⚠️ Noch keine Ferien eingetragen – nur Wochenenden und Feiertage sind abgezogen.{' '}
+              <button className="link sehrklein" onClick={() => oeffnen(<SchuljahrFormular schuljahr={sj} />)}>Ferien laden</button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
 export function AnstehendTab({ lg, hj }: { lg: Lerngruppe; hj: 1 | 2 }) {
   const q = useDaten()
   const { oeffnen } = useBlatt()
-  const sj = q.get<import('../daten/modell').Schuljahr>(lg.schuljahrId)
-  const ns = hj === 1 ? sj?.notenschlussHJ1 : sj?.notenschlussHJ2
+  const sj = q.get<Schuljahr>(lg.schuljahrId)
   const geplant = q.leistungen(lg.id, hj).filter((l) => l.geplant)
   return (
     <div className="seite">
-      <Gruppe>
-        {ns && <div className="zeile"><div className="label">Notenschluss {hj}. Halbjahr</div><span className="klein">{datumLang(ns)}</span></div>}
-        <div className="zeile"><button className="link" onClick={() => sj && oeffnen(<SchuljahrFormular schuljahr={sj} />)}>Notenschluss eintragen/ändern</button></div>
-      </Gruppe>
-      <Gruppe titel="Was noch ansteht">{q.anstehend(lg, hj).map((p, i) => <PunktZeile key={i} p={p} />)}</Gruppe>
+      {sj && (
+        <Gruppe>
+          <Countdown sj={sj} hj={hj} />
+          <div className="zeile"><button className="link" onClick={() => oeffnen(<SchuljahrFormular schuljahr={sj} />)}>Notenschluss und Ferien ändern</button></div>
+        </Gruppe>
+      )}
+      <Gruppe titel="Was noch ansteht">{q.anstehend(lg, hj).slice(1).map((p, i) => <PunktZeile key={i} p={p} />)}</Gruppe>
       {geplant.length > 0 && (
         <Gruppe titel="Geplante Leistungen">
           {geplant.map((l) => (

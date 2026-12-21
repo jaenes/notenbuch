@@ -175,3 +175,23 @@ table.noten tbody tr:nth-child(even) td { background: var(--flaeche2); }
   .kopf h1 { font-size: 16px; }
 }
 .zeile:has(> .knopf + .knopf), .zeile:has(> .knopf + label.knopf) { flex-wrap: wrap; }
+
+/* Ferien-Editor */
+.ferien-zeile { flex-wrap: wrap; gap: 6px 8px; }
+.ferien-zeile input.links { flex: 1 1 140px; min-width: 0; }
+.ferien-zeile input[type=date] { flex: 0 1 140px; min-width: 0; }
+.knopfreihe { flex-wrap: wrap; justify-content: space-between; }
+
+/* Countdown */
+.countdown { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.countdown .zahl-gross { font-size: 56px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.countdown.d1 .zahl-gross { color: var(--orange); }
+.countdown.d2 .zahl-gross, .countdown.d3 .zahl-gross { color: var(--rot); }
+.ferien-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ferien-chip { font-size: 12px; padding: 3px 8px; border-radius: 10px; background: var(--flaeche2); border: 1px solid var(--linie); color: var(--text2); }
+.zu-wenig { display: inline-block; margin-left: 4px; font-size: 11px; font-weight: 700; color: var(--orange); }
+.mini-countdown { display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); margin: 6px 12px 10px; padding: 12px 14px; border: 0; border-radius: var(--radius); background: var(--flaeche); box-shadow: var(--schatten); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.mini-countdown .zahl { font-size: 36px; font-weight: 700; line-height: 1; min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.mini-countdown .zahl.orange { color: var(--orange); }
+.mini-countdown .zahl.rot { color: var(--rot); }
+.mini-countdown .text { display: flex; flex-direction: column; flex: 1; gap: 2px; }

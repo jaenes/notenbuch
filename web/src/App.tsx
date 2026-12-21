@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { BlattStapel, Toast, useBlatt, useBreit } from './ui/basis'
 import { useDaten } from './daten/store'
 import { useVerbindung } from './daten/verbindung'
-import { FARBEN, type Lerngruppe } from './daten/modell'
-import { GesamtAnstehend } from './ui/anstehend'
+import { FARBEN, type Lerngruppe, type Schuljahr } from './daten/modell'
+import { GesamtAnstehend, aktuellesHalbjahr } from './ui/anstehend'
+import { heuteISO, kurzDatum } from './kern/notenschluss'
 import { LerngruppeSeite } from './ui/lerngruppe'
 import { SchuljahrFormular, LerngruppeFormular } from './ui/formulare'
 import { SyncSeite } from './ui/syncseite'
@@ -78,11 +79,31 @@ function SyncAnzeige() {
   )
 }
 
+function MiniCountdown({ sj }: { sj: Schuljahr }) {
+  const q = useDaten()
+  const hj = aktuellesHalbjahr(sj.notenschlussHJ1)
+  const ns = hj === 1 ? sj.notenschlussHJ1 : sj.notenschlussHJ2
+  if (!ns || ns < heuteISO()) return null
+  const st = q.schultageBisNotenschluss(sj, hj)!
+  const warnungen = q.lerngruppen(sj.id).reduce((n, lg) => n + q.anstehend(lg, hj).slice(1).filter((p) => p.dringlichkeit >= 2).length, 0)
+  return (
+    <button className="mini-countdown" onClick={() => geheZu({ seite: 'anstehend' })}>
+      <span className={`zahl ${st <= 5 ? 'rot' : st <= 15 ? 'orange' : ''}`}>{st}</span>
+      <span className="text">
+        <strong>{st === 1 ? 'Schultag' : 'Schultage'} bis Notenschluss</strong>
+        <span className="klein">{hj}. Halbjahr · {kurzDatum(ns)}{warnungen ? ` · ⚠️ ${warnungen} offen` : ''}</span>
+      </span>
+      <span className="klein" aria-hidden>›</span>
+    </button>
+  )
+}
+
 function Seitenleiste({ route }: { route: Route }) {
   const q = useDaten()
   const { oeffnen } = useBlatt()
   const schuljahre = q.schuljahre()
   const aktivLg = route.seite === 'lg' ? route.id : null
+  const breit = useBreit()
   return (
     <nav className="seitenleiste" aria-label="Lerngruppen">
       <div className="sl-titel">
@@ -93,6 +114,7 @@ function Seitenleiste({ route }: { route: Route }) {
         <span aria-hidden>🗓</span> Anstehend
       </button>
       <SyncAnzeige />
+      {!breit && schuljahre[0] && <MiniCountdown sj={schuljahre[0]} />}
       {schuljahre.map((sj) => (
         <div key={sj.id}>
           <div className="sl-abschnitt">

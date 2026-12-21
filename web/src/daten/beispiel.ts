@@ -18,7 +18,8 @@ export function beispieldatenAnlegen() {
     alle.push(x)
     return x
   }
-  const sj = add<Schuljahr>({ typ: 'schuljahr', name: 'Beispiel 2026/27', beginn: tage(-120), notenschlussHJ1: tage(24), notenschlussHJ2: tage(180) })
+  const sj = add<Schuljahr>({ typ: 'schuljahr', name: 'Beispiel 2026/27', beginn: tage(-120), notenschlussHJ1: tage(24), notenschlussHJ2: tage(180),
+    bundesland: 'HE', ferien: [{ name: 'Ferien (Beispiel)', von: tage(3), bis: tage(16) }] })
 
   const basis = { tendenz: 0.25, rundungsgrenze: 0.5, leereKategorienUmverteilen: true, jahresnoteAusBeidenHalbjahren: false }
   const m = add<Lerngruppe>({ typ: 'lerngruppe', schuljahrId: sj.id, name: '7b', fach: 'Mathematik', farbe: 'blau', skala: 'note1bis6', ...basis })

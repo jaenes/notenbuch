@@ -58,6 +58,14 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
         <Schalter label="2. Halbjahr = Jahresnote (beide Halbjahre)" wert={lg.jahresnoteAusBeidenHalbjahren} setze={(b) => setze({ jahresnoteAusBeidenHalbjahren: b })} />
       </Gruppe>
 
+      <Gruppe titel="Mindestanzahl Noten" unter="Wer bis zum Notenschluss weniger Noten hat, erscheint unter „Anstehend“ und ist in der Tabelle markiert. Schüler mit überschriebener Zeugnisnote zählen nicht. 0 schaltet die Warnung aus.">
+        <Zeile label="Noten pro Halbjahr mindestens">
+          <select value={q.mindestNoten(lg)} onChange={(e) => setze({ mindestNoten: Number(e.target.value) })}>
+            {[0, 1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n === 0 ? 'keine Warnung' : n}</option>)}
+          </select>
+        </Zeile>
+      </Gruppe>
+
       <Gruppe titel="Notenskala" unter="Beim Wechsel der Skala werden eingetragene Noten nicht umgerechnet. Der Tendenz-Abstand gilt für neu eingegebene Noten.">
         <Zeile label="Skala">
           <select value={lg.skala} onChange={(e) => setze({ skala: e.target.value as Notenskala })}>

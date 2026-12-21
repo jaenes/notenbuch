@@ -3,6 +3,7 @@ import type { Rechenregeln } from '../kern/notenformat'
 import { standardSchluessel, wertAusPunkten, type Notenschluessel } from '../kern/schluessel'
 import { berechne, type EintragDaten, type Ergebnis, type Ueberschreibungen } from '../kern/rechner'
 import { uebersicht, heuteISO, type LeistungInfo, type Punkt } from '../kern/notenschluss'
+import { Schulkalender } from '../kern/schultage'
 
 const nachName = (a: Schueler, b: Schueler) =>
   `${a.nachname} ${a.vorname}`.localeCompare(`${b.nachname} ${b.vorname}`, 'de', { sensitivity: 'base' })
@@ -168,8 +169,50 @@ export class Abfragen {
     return w.length ? w.reduce((a, b) => a + b, 0) / w.length : undefined
   }
 
+  kalender(sj: Schuljahr): Schulkalender {
+    return new Schulkalender(sj.bundesland ?? 'HE', sj.ferien ?? [])
+  }
+
+  /** Schultage bis zum Notenschluss (heute mitgezählt). */
+  schultageBisNotenschluss(sj: Schuljahr, hj: 1 | 2, heute = heuteISO()): number | undefined {
+    const ns = hj === 1 ? sj.notenschlussHJ1 : sj.notenschlussHJ2
+    return ns ? this.kalender(sj).schultageBis(heute, ns) : undefined
+  }
+
+  /** Anzahl zählender Noten eines Schülers im Halbjahr (gewertet, mit Wert, Gewicht > 0, nicht geplant). */
+  notenAnzahl(lg: Lerngruppe, s: Schueler, hj: number): number {
+    const kats = new Map(this.kategorien(lg.id).map((k) => [k.id, k.gewicht]))
+    let n = 0
+    for (const l of this.leistungen(lg.id, hj)) {
+      if (l.geplant || !(l.gewicht > 0)) continue
+      if (l.kategorieId && kats.has(l.kategorieId) && !(kats.get(l.kategorieId)! > 0)) continue
+      const e = this.eintrag(l.id, s.id)
+      if (e && e.status === 'gewertet' && this.wirksamerWert(e, l, lg) != null) n++
+    }
+    return n
+  }
+
+  mindestNoten(lg: Lerngruppe): number {
+    return lg.mindestNoten ?? 2
+  }
+
+  /** Schüler unter der Mindestzahl (ohne die mit überschriebener Zeugnisnote): ID → Anzahl. */
+  zuWenigNoten(lg: Lerngruppe, hj: 1 | 2): Record<string, number> {
+    const min = this.mindestNoten(lg)
+    const r: Record<string, number> = {}
+    if (min <= 0) return r
+    for (const s of this.schueler(lg.id)) {
+      if (this.ueberschreibung(s.id, hj)) continue
+      const n = this.notenAnzahl(lg, s, hj)
+      if (n < min) r[s.id] = n
+    }
+    return r
+  }
+
   anstehend(lg: Lerngruppe, hj: 1 | 2, heute = heuteISO()): Punkt[] {
     const schueler = this.schueler(lg.id)
+    const sj = this.get<Schuljahr>(lg.schuljahrId)
+    const kal = sj ? this.kalender(sj) : undefined
     const infos: LeistungInfo[] = this.leistungen(lg.id, hj).map((l) => {
       const ohne: string[] = []
       const fehlt: string[] = []
@@ -179,14 +222,18 @@ export class Abfragen {
         else if (e.status === 'fehlt') fehlt.push(s.id)
         else if (e.status === 'gewertet' && this.wirksamerWert(e, l, lg) == null) ohne.push(s.id)
       }
-      return { titel: l.titel, datum: l.datum, geplant: l.geplant, ohneEintrag: ohne, fehlend: fehlt }
+      const art = l.geplant && l.datum && kal ? kal.art(l.datum) : undefined
+      return { titel: l.titel, datum: l.datum, geplant: l.geplant, keinSchultag: art && !art.schultag ? art.grund : undefined, ohneEintrag: ohne, fehlend: fehlt }
     })
     const namen = Object.fromEntries(schueler.map((s) => [s.id, `${s.vorname} ${s.nachname}`.trim()]))
     const leer = this.kategorien(lg.id)
       .filter((k) => k.gewicht > 0 && !this.leistungen(lg.id, hj, k.id).some((l) => !l.geplant))
       .map((k) => k.name)
-    const sj = this.get<Schuljahr>(lg.schuljahrId)
-    return uebersicht(hj === 1 ? sj?.notenschlussHJ1 : sj?.notenschlussHJ2, heute, infos, namen, leer)
+    return uebersicht(hj === 1 ? sj?.notenschlussHJ1 : sj?.notenschlussHJ2, heute, infos, namen, leer, {
+      schultage: sj ? this.schultageBisNotenschluss(sj, hj, heute) : undefined,
+      mindest: this.mindestNoten(lg),
+      zuWenig: this.zuWenigNoten(lg, hj),
+    })
   }
 }
 
