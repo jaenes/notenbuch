@@ -34,10 +34,10 @@ export function BlattStapel({ children }: { children: ReactNode }) {
   )
 }
 
-export function Blatt({ titel, links, rechts, children }: { titel: ReactNode; links?: ReactNode; rechts?: ReactNode; children: ReactNode }) {
+export function Blatt({ titel, links, rechts, children, breit }: { titel: ReactNode; links?: ReactNode; rechts?: ReactNode; children: ReactNode; breit?: boolean }) {
   const { schliessen } = useBlatt()
   return (
-    <div className="blatt" role="dialog" aria-modal="true">
+    <div className={'blatt' + (breit ? ' breit' : '')} role="dialog" aria-modal="true">
       <div className="blatt-kopf">
         <div style={{ minWidth: 80 }}>{links ?? <button className="knopf flach" onClick={schliessen}>Schließen</button>}</div>
         <div className="titel">{titel}</div>

@@ -411,3 +411,46 @@ table.noten tbody tr:hover td { background: color-mix(in srgb, var(--akzent) 5%,
 .team-chip.an { background: var(--verlauf); color: #fff; border-color: transparent; box-shadow: 0 4px 12px -4px rgba(79, 70, 229, 0.6); }
 .team-chip.woanders { opacity: 0.6; }
 .sl-symbol { width: 22px; text-align: center; }
+
+/* =================== Raster wie in der Methodenbox =================== */
+.blatt.breit { width: min(1320px, 97vw); }
+.raster-wrap { overflow-x: auto; border-radius: var(--radius); box-shadow: var(--schatten); background: var(--flaeche); margin-bottom: 10px; }
+table.raster { border-collapse: collapse; width: 100%; min-width: 900px; font-size: 13.5px; table-layout: fixed; line-height: 1.35; }
+table.raster th, table.raster td { border: 1px solid var(--linie); padding: 9px 10px; vertical-align: top; text-align: left; }
+table.raster thead th { font-weight: 700; font-size: 14px; }
+table.raster thead th:first-child { width: 17%; }
+table.raster thead th.stufe { background: var(--s-farbe); color: var(--s-text); }
+table.raster th .stufe-wert { display: block; font-size: 11.5px; font-weight: 500; opacity: .75; margin-top: 2px; }
+table.raster .bereich td { background: var(--flaeche2); text-align: center; font-size: 15px; padding: 12px; font-weight: 600; }
+table.raster .bereich .gewicht { font-weight: 700; }
+table.raster td.krit { font-weight: 600; }
+table.raster td.krit small { display: block; font-weight: 400; color: var(--text3); margin-top: 4px; }
+table.raster td.krit .ebene-tag { display: table; margin: 6px 0 0; }
+table.raster td.rzelle { color: var(--text2); transition: background .12s; }
+.raster-wrap.bewerten table.raster td.rzelle { cursor: pointer; }
+.raster-wrap.bewerten table.raster td.rzelle:hover { background: color-mix(in srgb, var(--s-farbe) 45%, var(--flaeche)); }
+table.raster td.rzelle.gewaehlt { background: var(--s-farbe) !important; color: var(--s-text); font-weight: 600; box-shadow: inset 0 0 0 2px var(--s-text); }
+table.raster td.rzelle.gewaehlt.geerbt { background: color-mix(in srgb, var(--s-farbe) 55%, var(--flaeche)) !important; box-shadow: inset 0 0 0 1px var(--s-text); font-weight: 500; }
+table.raster tr.gesperrt td.rzelle { opacity: .3; cursor: not-allowed !important; }
+table.raster tr.gesperrt td.rzelle:hover { background: transparent !important; }
+table.raster .leer-stufe { color: var(--text3); font-style: italic; }
+.abw { display: block; margin-top: 5px; font-size: 11.5px; color: #c0267d; font-weight: 700; }
+.abw button { border: 0; background: none; color: inherit; cursor: pointer; text-decoration: underline; font-size: 11.5px; padding: 0; font-weight: 600; }
+.pkt-wahl { display: flex; gap: 4px; margin-top: 8px; }
+.pkt { border: 1px solid var(--s-text); background: transparent; color: var(--s-text); border-radius: 6px; padding: 2px 8px; font-weight: 700; font-size: 12px; }
+.pkt.an { background: var(--s-text); color: var(--s-farbe); }
+.pkt-druck { display: block; margin-top: 6px; }
+.raster-ergebnis { display: flex; gap: 18px; align-items: center; background: var(--text); color: var(--flaeche); border-radius: var(--radius); padding: 14px 20px; margin: 14px 0; flex-wrap: wrap; }
+.raster-ergebnis .note-gross { font-size: 40px; font-weight: 700; line-height: 1; }
+.raster-ergebnis small { opacity: .75; }
+.raster-ergebnis .knopf { margin-left: auto; background: transparent; color: inherit; border: 1px solid currentColor; }
+.bew-reiter { display: flex; flex-wrap: wrap; margin: 12px 0; }
+.bew-reiter button small { opacity: .65; margin-left: 6px; font-weight: 500; }
+.raster-fuss { color: var(--text3); font-size: 13px; margin: 4px 0 10px; }
+.bew-unten { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+@media (max-width: 760px) { .bew-unten { grid-template-columns: 1fr; } }
+table.liste { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.liste th, table.liste td { padding: 6px 8px; border-bottom: 1px solid var(--linie); text-align: left; }
+.bew-kopf { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.bew-kopf select { padding: 7px 10px; border: 1px solid var(--linie); border-radius: 10px; background: var(--flaeche); max-width: 100%; }
+.karte-flach { background: var(--flaeche); border-radius: var(--radius); box-shadow: var(--schatten); }

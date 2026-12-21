@@ -3,9 +3,10 @@
 import { useState } from 'react'
 import { store, useDaten } from '../daten/store'
 import type { Leistung, Lerngruppe, Schueler } from '../daten/modell'
-import { Avatar, Blatt, Gruppe, Note, Zeile, bestaetigen, useBlatt } from './basis'
-import { RasterBewertung } from './raster'
-import { ebeneVon, rasterNote, type RasterTeam } from '../kern/raster'
+import { Blatt, Gruppe, Note, Zeile, bestaetigen, useBlatt } from './basis'
+import { RasterBewertung, RasterErgebnis, RasterTabelle } from './raster'
+import { anteile, ebeneVon, rasterNote, type RasterTeam } from '../kern/raster'
+import { dezimal } from '../kern/notenformat'
 import { neuesTeam, rasterHinzufuegen, rasterListe, schuelerRasterSetzen, teamLoeschen, teamSpeichern, teamVon, wirksam } from '../daten/rasterbewertung'
 
 /** Rasterauswahl: Raster der Spalte oder ein weiteres aus den Vorlagen */
@@ -57,81 +58,107 @@ export function RasterEintrag({ l, lg, s, nachtermin, fertig }: { l: Leistung; l
             : <button className="link" onClick={() => { const t = { ...neuesTeam(l, w.nr), mitglieder: [s.id] }; teamSpeichern(l, lg, t); oeffnen(<TeamBlatt leistungId={l.id} teamId={t.id} />) }}>＋ Team bilden</button>}
         </Zeile>
       </Gruppe>
-      <Gruppe titel={w.r.name}>
-        <RasterBewertung r={w.r} wahl={e?.rasterWahl ?? []} punkte={e?.rasterPunkte ?? []} skala={regeln.skala} anzeige={w}
-          setze={(wahl, punkte) => { schuelerRasterSetzen(l, lg, s.id, { wahl, punkte: regeln.skala === 'punkte15' ? punkte : [] }, extra); fertig() }} />
-      </Gruppe>
+      <RasterBewertung r={w.r} wahl={e?.rasterWahl ?? []} punkte={e?.rasterPunkte ?? []} skala={regeln.skala} anzeige={w}
+        setze={(wahl, punkte) => { schuelerRasterSetzen(l, lg, s.id, { wahl, punkte: regeln.skala === 'punkte15' ? punkte : [] }, extra); fertig() }} />
+      <div className="raster-fuss">{w.team ? 'Einzelkriterien für diese Person anklicken. Teamwerte sind blass hinterlegt – ein Klick auf eine andere Stufe bewertet sie für diese Person abweichend.' : 'Pro Zeile die zutreffende Stufe anklicken. Erneuter Klick nimmt die Wahl zurück.'}</div>
     </>
   )
 }
 
-/** Team bearbeiten: Name, Mitglieder, Raster, Teamkriterien; darunter je Mitglied die Einzelkriterien */
+/** Team bewerten wie in der Methodenbox: Reiter „👥 Team“ und je Mitglied */
 export function TeamBlatt({ leistungId, teamId }: { leistungId: string; teamId?: string }) {
   const q = useDaten()
   const { schliessen } = useBlatt()
   const l = q.get<Leistung>(leistungId)
   const lg = q.get<Lerngruppe>(l?.lerngruppeId)
   const [id] = useState(() => teamId ?? (l ? neuesTeam(l).id : ''))
+  const [reiter, setReiter] = useState<string>('team')
+  const [mitgliederOffen, setMitgliederOffen] = useState(!teamId)
   if (!l || !lg) return <Blatt titel="–"><p>Nicht gefunden.</p></Blatt>
   const regeln = q.regeln(lg)
+  const skala = regeln.skala
   const team: RasterTeam = l.teams?.find((t) => t.id === id) ?? { ...neuesTeam(l), id }
   const r = rasterListe(l)[team.rasterNr] ?? l.raster!
   const speichern = (a: Partial<RasterTeam>) => teamSpeichern(q.get<Leistung>(l.id)!, lg, { ...team, ...a })
   const alle = q.schueler(lg.id)
-  const einzelKriterien = r.kriterien.some((k) => ebeneVon(k) === 'einzeln')
+  const a = anteile(r)
+  const anteilTeam = r.kriterien.reduce((sum, k, i) => sum + (ebeneVon(k) === 'gruppe' ? a[i] : 0), 0)
+  const teamOffen = r.kriterien.filter((k, i) => ebeneVon(k) === 'gruppe' && team.wahl[i] == null).length
+  const person = (sid: string) => {
+    const e = q.eintrag(l.id, sid)
+    const w = wirksam(l, sid, e)
+    const nur = (eb: 'gruppe' | 'einzeln') => rasterNote(r, w.wahl.map((x, i) => (ebeneVon(r.kriterien[i]) === eb ? x : null)), skala, w.punkte)
+    return { e, w, note: e && e.status !== 'gewertet' ? undefined : rasterNote(r, w.wahl, skala, w.punkte), offen: w.wahl.filter((x) => x == null).length,
+      abw: w.art.filter((x) => x === 'abweichend').length, nG: nur('gruppe'), nE: nur('einzeln') }
+  }
+  const nt = (n?: number) => (n == null ? '–' : skala === 'punkte15' ? String(Math.round(n)) : n.toFixed(2).replace('.', ','))
+  const aktiv = reiter !== 'team' && team.mitglieder.includes(reiter) ? reiter : 'team'
+  const sAktiv = aktiv !== 'team' ? q.get<Schueler>(aktiv) : undefined
+  const pAktiv = aktiv !== 'team' ? person(aktiv) : undefined
+
   return (
-    <Blatt titel={`👥 ${team.name}`} links={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
-      <Gruppe>
-        <Zeile><input className="links" value={team.name} onChange={(e) => speichern({ name: e.target.value })} placeholder="Teamname" /></Zeile>
-        <Zeile label="Raster"><RasterWahlFeld l={l} nr={team.rasterNr} setze={(nr) => {
-          if (nr !== team.rasterNr && (team.wahl.some((x) => x != null)) && !bestaetigen('Anderes Raster für das Team? Die bisherigen Teamwerte werden verworfen.')) return
+    <Blatt breit titel={`👥 ${team.name}`} links={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
+      <div className="bew-kopf">
+        <input className="feld" value={team.name} onChange={(e) => speichern({ name: e.target.value })} placeholder="Teamname" style={{ width: 160 }} />
+        <RasterWahlFeld l={l} nr={team.rasterNr} setze={(nr) => {
+          if (nr !== team.rasterNr && team.wahl.some((x) => x != null) && !bestaetigen('Anderes Raster für das Team? Die bisherigen Teamwerte werden verworfen.')) return
           speichern({ rasterNr: nr, wahl: [], punkte: [] })
-        }} /></Zeile>
-      </Gruppe>
-      <Gruppe titel="Mitglieder" unter="Ein Schüler kann nur in einem Team sein – wer schon in einem anderen ist, wechselt hierher.">
-        <div className="team-chips">
+        }} />
+        <button className="knopf" onClick={() => setMitgliederOffen(!mitgliederOffen)}>{mitgliederOffen ? 'Mitglieder fertig' : 'Mitglieder bearbeiten'}</button>
+        <span style={{ flex: 1 }} />
+        <button className="knopf gefahr" onClick={() => {
+          if (bestaetigen(`${team.name} auflösen? Die Teamwerte gehen verloren, eigene Bewertungen der Mitglieder bleiben.`)) { teamLoeschen(l, lg, team.id); schliessen() }
+        }}>Team auflösen</button>
+      </div>
+      {mitgliederOffen && (
+        <div className="team-chips karte-flach">
           {alle.map((s) => {
             const drin = team.mitglieder.includes(s.id)
             const anderes = !drin ? teamVon(l, s.id) : undefined
             return (
               <button key={s.id} className={'team-chip' + (drin ? ' an' : '') + (anderes ? ' woanders' : '')} title={anderes ? `bisher in ${anderes.name}` : undefined}
                 onClick={() => speichern({ mitglieder: drin ? team.mitglieder.filter((m) => m !== s.id) : [...team.mitglieder, s.id] })}>
-                {s.vorname} {s.nachname.slice(0, 1)}.{anderes && <span className="sehrklein"> · {anderes.name}</span>}
+                {s.vorname} {s.nachname}{anderes && <span className="sehrklein"> · {anderes.name}</span>}
               </button>
             )
           })}
         </div>
-      </Gruppe>
-      <Gruppe titel="Teamkriterien – gelten für alle">
-        <RasterBewertung r={r} wahl={team.wahl} punkte={team.punkte} skala={regeln.skala} nur="gruppe" ergebnis={false}
-          setze={(wahl, punkte) => speichern({ wahl, punkte })} />
-        <div className="rb-ergebnis"><span>Teamnote (nur Teamkriterien)</span><strong>{(() => {
-          const n = rasterNote({ ...r, kriterien: r.kriterien }, r.kriterien.map((k, i) => (ebeneVon(k) === 'gruppe' ? team.wahl[i] ?? null : null)), regeln.skala, team.punkte)
-          return n == null ? '–' : regeln.skala === 'punkte15' ? `${n} P` : n.toFixed(2).replace('.', ',')
-        })()}</strong></div>
-      </Gruppe>
-      {team.mitglieder.map((sid) => {
-        const s = q.get<Schueler>(sid)
-        if (!s) return null
-        const e = q.eintrag(l.id, sid)
-        const w = wirksam(l, sid, e)
-        return (
-          <Gruppe key={sid} titel={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Avatar s={s} groesse={22} />{s.vorname} {s.nachname}</span>}
-            rechts={e && e.status === 'gewertet' ? <Note wert={q.wirksamerWert(e, l, lg)} regeln={regeln} /> : undefined}>
-            {e && e.status !== 'gewertet'
-              ? <div className="zeile"><span className="klein">Fehlt ({e.status === 'fehlt' ? 'entschuldigt' : e.status === 'unentschuldigt' ? 'unentschuldigt' : 'NF'}) – im Eintrag des Schülers ändern.</span></div>
-              : einzelKriterien
-                ? <RasterBewertung r={w.r} wahl={e?.rasterWahl ?? []} punkte={e?.rasterPunkte ?? []} skala={regeln.skala} anzeige={w} nur="einzeln"
-                    setze={(wahl, punkte) => schuelerRasterSetzen(l, lg, sid, { wahl, punkte })} />
-                : <div className="zeile"><span className="klein">Keine Einzelkriterien – Note = Teamnote. Abweichungen im Eintrag des Schülers.</span></div>}
-          </Gruppe>
-        )
-      })}
-      <Gruppe>
-        <Zeile><button className="link" style={{ color: 'var(--rot)' }} onClick={() => {
-          if (bestaetigen(`${team.name} auflösen? Die Teamwerte gehen verloren, eigene Bewertungen der Mitglieder bleiben.`)) { teamLoeschen(l, lg, team.id); schliessen() }
-        }}>Team auflösen</button></Zeile>
-      </Gruppe>
+      )}
+      <div className="segment bew-reiter">
+        <button className={aktiv === 'team' ? 'an' : ''} onClick={() => setReiter('team')}>👥 Team</button>
+        {team.mitglieder.map((sid) => { const s = q.get<Schueler>(sid); return s && <button key={sid} className={aktiv === sid ? 'an' : ''} onClick={() => setReiter(sid)}>{s.vorname} {s.nachname}<small>{nt(person(sid).note)}</small></button> })}
+      </div>
+      {aktiv === 'team' ? (
+        <>
+          <RasterErgebnis titel="Teamkriterien" note={rasterNote(r, r.kriterien.map((k, i) => (ebeneVon(k) === 'gruppe' ? team.wahl[i] ?? null : null)), skala, team.punkte)} skala={skala}
+            zeilen={[teamOffen ? `Noch ${teamOffen} ${teamOffen > 1 ? 'Teamkriterien' : 'Teamkriterium'} offen` : 'Alle Teamkriterien bewertet',
+              `Zählt mit ${dezimal(anteilTeam, 0)} % in die Note jeder Person. Die Einzelkriterien (${dezimal(100 - anteilTeam, 0)} %) bewertest du in den Reitern der Schüler.`]}
+            zuruecksetzen={team.wahl.some((x) => x != null) ? () => speichern({ wahl: [], punkte: [] }) : undefined} />
+          <RasterTabelle r={r} wahl={team.wahl} punkte={team.punkte} skala={skala} nur="gruppe" setze={(wahl, punkte) => speichern({ wahl, punkte })} />
+          <div className="raster-fuss">Hier nur die Teamkriterien anklicken – sie gelten für alle Mitglieder. Ausgegraute Zeilen werden einzeln bewertet.</div>
+          {team.mitglieder.length > 0 && (
+            <Gruppe titel="Übersicht">
+              <div style={{ padding: '6px 10px' }}>
+                <table className="liste"><thead><tr><th>Name</th><th>{skala === 'punkte15' ? 'Punkte' : 'Note'}</th><th>Offen</th><th>Abweichend</th></tr></thead>
+                  <tbody>{team.mitglieder.map((sid) => { const s = q.get<Schueler>(sid); const p = person(sid); return s && (
+                    <tr key={sid}><td><button className="link" onClick={() => setReiter(sid)}>{s.vorname} {s.nachname}</button></td><td><b>{nt(p.note)}</b></td><td>{p.offen || '–'}</td><td>{p.abw || '–'}</td></tr>) })}</tbody></table>
+              </div>
+            </Gruppe>
+          )}
+        </>
+      ) : sAktiv && pAktiv && (
+        pAktiv.e && pAktiv.e.status !== 'gewertet'
+          ? <Gruppe><div className="zeile"><span className="klein">{sAktiv.vorname} fehlt ({pAktiv.e.status === 'fehlt' ? 'entschuldigt' : pAktiv.e.status === 'unentschuldigt' ? 'unentschuldigt' : 'NF'}) – das änderst du im Eintrag des Schülers.</span></div></Gruppe>
+          : <>
+            <RasterErgebnis titel={`${skala === 'punkte15' ? 'Punkte' : 'Note'} für ${sAktiv.vorname} ${sAktiv.nachname}`} note={pAktiv.note} skala={skala}
+              zeilen={[pAktiv.offen ? `Noch ${pAktiv.offen} ${pAktiv.offen > 1 ? 'Kriterien' : 'Kriterium'} offen` : 'Alle Kriterien bewertet',
+                `Teamkriterien ${dezimal(anteilTeam, 0)} %: ${nt(pAktiv.nG)} · Einzelkriterien ${dezimal(100 - anteilTeam, 0)} %: ${nt(pAktiv.nE)}.`]}
+              zuruecksetzen={pAktiv.e?.rasterWahl?.some((x) => x != null) ? () => schuelerRasterSetzen(l, lg, aktiv, { wahl: [], punkte: [] }) : undefined} />
+            <RasterTabelle r={r} wahl={pAktiv.e?.rasterWahl ?? []} punkte={pAktiv.e?.rasterPunkte ?? []} skala={skala} anzeige={pAktiv.w}
+              setze={(wahl, punkte) => schuelerRasterSetzen(l, lg, aktiv, { wahl, punkte })} />
+            <div className="raster-fuss">Einzelkriterien für diese Person anklicken. Teamwerte sind blass hinterlegt – ein Klick auf eine andere Stufe bewertet sie für diese Person abweichend.</div>
+          </>
+      )}
     </Blatt>
   )
 }

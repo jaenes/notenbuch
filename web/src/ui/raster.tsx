@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { store, useDaten } from '../daten/store'
 import type { Rastervorlage } from '../daten/modell'
 import { Blatt, Gruppe, ZahlFeld, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
@@ -70,7 +70,7 @@ export function RasterEditor({ vorlage, neu, kopieVon }: { vorlage?: Rastervorla
   }
 
   if (mb) return (
-    <Blatt titel={r.name} links={<button className="knopf flach" onClick={schliessen}>Zurück</button>}>
+    <Blatt breit titel={r.name} links={<button className="knopf flach" onClick={schliessen}>Zurück</button>}>
       <Gruppe unter="Raster aus der Methodenbox werden beim Aktualisieren überschrieben. Zum Anpassen kopieren.">
         <div className="zeile"><button className="knopf primaer" onClick={() => { schliessen(); oeffnen(<RasterEditor kopieVon={{ ...r, name: `${r.name} (angepasst)` }} />) }}>Als eigenes Raster kopieren</button></div>
       </Gruppe>
@@ -140,97 +140,123 @@ export function RasterEditor({ vorlage, neu, kopieVon }: { vorlage?: Rastervorla
   )
 }
 
-/** Nur lesen: Kriterien mit Anteil und Stufentexten */
-export function RasterAnsicht({ r }: { r: RasterDef }) {
+/** Nur lesen: Tabelle wie in der Methodenbox */
+export function RasterAnsicht({ r, skala = 'note1bis6' }: { r: RasterDef; skala?: Notenskala }) {
+  return <div style={{ margin: '14px 0' }}><RasterTabelle r={r} skala={skala} /></div>
+}
+
+// ---------- Bewerten: Tabelle wie in der Methodenbox ----------
+
+const skalaText = (j: number, skala: Notenskala) => {
+  const st = STUFEN[j]
+  return skala === 'punkte15' ? (st.punkte[0] ? `${st.punkte[0]}–${st.punkte[1]} P.` : '0 P.') : `Note ${st.nr}`
+}
+const STUFEN_FARBE = ['#CDE5C6', '#E1E8BE', '#F7E7A8', '#F5CC9B', '#EDA898', '#E8899A']
+const STUFEN_TEXT = ['#24502A', '#45501F', '#5B4A0C', '#6A3D0B', '#6B2216', '#661425']
+const farbe = (j: number) => ({ '--s-farbe': STUFEN_FARBE[j], '--s-text': STUFEN_TEXT[j] }) as React.CSSProperties
+
+/**
+ * Raster-Tabelle: Kriterien × 6 Stufen mit den Verbalbeurteilungen.
+ * Ohne setze: nur ansehen. Mit setze: Zelle anklicken wählt die Stufe, erneuter Klick nimmt sie zurück.
+ * anzeige = wirksame Auswahl inkl. Teamwerten (blass); nur = im Team-Reiter nur Teamkriterien anklickbar.
+ */
+export function RasterTabelle({ r, wahl = [], punkte = [], skala, setze, anzeige, nur }: {
+  r: RasterDef; wahl?: RasterWahl; punkte?: (number | null)[]; skala: Notenskala
+  setze?: (wahl: RasterWahl, punkte: (number | null)[]) => void
+  anzeige?: { wahl: RasterWahl; punkte: (number | null)[]; art: ('eigen' | 'abweichend' | 'team' | null)[] }
+  nur?: Ebene
+}) {
   const a = anteile(r)
+  const w = anzeige?.wahl ?? wahl
+  const pk = anzeige?.punkte ?? punkte
+  const bereiche = r.bereiche.filter((b) => r.kriterien.some((k) => k.bereich === b.id))
+  const klick = (i: number, j: number) => {
+    if (!setze) return
+    const ww = [...wahl]; const p = [...punkte]
+    ww[i] = wahl[i] === j || (anzeige?.art[i] === 'team' && w[i] === j) ? null : j
+    p[i] = null
+    setze(ww, p)
+  }
   return (
-    <>
-      {r.bereiche.map((b) => (
-        <Gruppe key={b.id} titel={`${b.name} · ${zahlText(b.prozent)} %`}>
-          {r.kriterien.map((k, i) => k.bereich !== b.id ? null : (
-            <details key={k.id} className="raster-k">
-              <summary><span>{k.titel}<span className={`ebene-tag ${ebeneVon(k)}`}>{ebeneVon(k) === 'gruppe' ? '👥 Team' : '👤 Einzeln'}</span></span><span className="sehrklein">{dezimal(a[i], 1)} %</span></summary>
-              <ol>{k.stufen.map((t, j) => <li key={j}><span className={`stufe-chip s${j + 1}`}>{j + 1}</span>{t || <span className="sehrklein">{STUFEN[j].name}</span>}</li>)}</ol>
-            </details>
+    <div className={'raster-wrap' + (setze ? ' bewerten' : '')}>
+      <table className="raster">
+        <thead>
+          <tr>
+            <th>Kriterium</th>
+            {STUFEN.map((st, j) => <th key={j} className="stufe" style={farbe(j)}>{st.name}<small className="stufe-wert">{skalaText(j, skala)}</small></th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {bereiche.map((b) => (
+            <Fragment key={b.id}>
+              <tr className="bereich"><td colSpan={7}>{b.name} <span className="gewicht">({zahlText(b.prozent)} %)</span></td></tr>
+              {r.kriterien.map((k, i) => {
+                if (k.bereich !== b.id) return null
+                const art = anzeige?.art[i]
+                const gesperrt = !!nur && ebeneVon(k) !== nur
+                return (
+                  <tr key={k.id} className={gesperrt ? 'gesperrt' : ''}>
+                    <td className="krit">{k.titel}<small>{dezimal(a[i], 1)} %</small>
+                      <span className={`ebene-tag ${ebeneVon(k)}`}>{ebeneVon(k) === 'gruppe' ? 'Team' : 'Einzeln'}</span>
+                      {art === 'abweichend' && <span className="abw">für diese Person abweichend {setze && <button type="button" onClick={() => { const ww = [...wahl]; ww[i] = null; setze(ww, punkte) }}>↺ Teamwert</button>}</span>}
+                    </td>
+                    {STUFEN.map((st, j) => {
+                      const gew = w[i] === j
+                      const p = pk[i]
+                      return (
+                        <td key={j} className={'rzelle' + (gew ? ' gewaehlt' : '') + (gew && art === 'team' ? ' geerbt' : '')} style={farbe(j)}
+                          onClick={() => !gesperrt && klick(i, j)}>
+                          {k.stufen[j] || <span className="leer-stufe">{st.name}</span>}
+                          {gew && skala === 'punkte15' && st.punkte[0] > 0 && (
+                            art === 'team' || !setze ? <b className="pkt-druck">{p ?? punkteMitte(j)} Punkte</b> : (
+                              <span className="pkt-wahl" onClick={(ev) => ev.stopPropagation()}>
+                                {[0, 1, 2].map((d) => st.punkte[0] - d).map((q) => (
+                                  <button key={q} type="button" className={'pkt' + ((p ?? punkteMitte(j)) === q ? ' an' : '')} onClick={() => { const pp = [...punkte]; pp[i] = q; setze(wahl, pp) }}>{q}</button>
+                                ))}
+                              </span>
+                            )
+                          )}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                )
+              })}
+            </Fragment>
           ))}
-        </Gruppe>
-      ))}
-    </>
+        </tbody>
+      </table>
+    </div>
   )
 }
 
-// ---------- Bewerten ----------
-
-/**
- * Kriterien anklicken; ein zweiter Klick auf dieselbe Stufe nimmt die Wahl zurück.
- * wahl/punkte = eigene Auswahl; anzeige = wirksame Auswahl (inkl. Teamwerten) mit Herkunft.
- * nur: im Team-Blatt nur Teamkriterien bewertbar, Einzelkriterien ausgegraut.
- */
-export function RasterBewertung({ r, wahl, punkte, skala, setze, anzeige, nur, ergebnis = true }: {
-  r: RasterDef; wahl: RasterWahl; punkte: (number | null)[]; skala: Notenskala
-  setze: (wahl: RasterWahl, punkte: (number | null)[]) => void
-  anzeige?: { wahl: RasterWahl; punkte: (number | null)[]; art: ('eigen' | 'abweichend' | 'team' | null)[] }
-  nur?: Ebene
-  ergebnis?: boolean
+/** Dunkler Ergebnisbalken wie in der Methodenbox */
+export function RasterErgebnis({ titel, note, skala, zeilen, zuruecksetzen }: {
+  titel: string; note: number | undefined; skala: Notenskala; zeilen: ReactNode[]; zuruecksetzen?: () => void
 }) {
-  const a = anteile(r)
-  const [text, setText] = useState<number | null>(null)
-  const w = anzeige?.wahl ?? wahl
-  const pk = anzeige?.punkte ?? punkte
-  const gesperrt = (k: RasterKriterium) => !!nur && ebeneVon(k) !== nur
-  const offen = r.kriterien.filter((k, i) => !gesperrt(k) && w[i] == null).length
   return (
-    <div className="raster-bewertung">
-      {r.kriterien.map((k, i) => {
-        const art = anzeige?.art[i]
-        const zu = gesperrt(k)
-        return (
-          <div key={k.id} className={'rb-zeile' + (zu ? ' gesperrt' : '')}>
-            <div className="rb-kopf" onClick={() => setText(text === i ? null : i)}>
-              <span>{k.titel}
-                <span className={`ebene-tag ${ebeneVon(k)}`}>{ebeneVon(k) === 'gruppe' ? '👥 Team' : '👤 Einzeln'}</span>
-                {art === 'team' && <span className="ebene-tag info">vom Team</span>}
-                {art === 'abweichend' && <span className="ebene-tag warn">abweichend</span>}
-              </span>
-              <span className="sehrklein">{dezimal(a[i], 1)} %</span>
-            </div>
-            {zu ? <div className="sehrklein">wird je Schüler bewertet</div> : <>
-              <div className="rb-stufen">
-                {STUFEN.map((st, j) => (
-                  <button key={j} className={`rb-stufe s${j + 1}` + (w[i] === j ? (art === 'team' ? ' an blass' : ' an') : '')} title={k.stufen[j] || st.name}
-                    onClick={() => {
-                      const ww = [...wahl]; const p = [...punkte]
-                      // Klick auf den Teamwert übernimmt nichts; Klick auf eigene Wahl nimmt sie zurück
-                      ww[i] = wahl[i] === j ? null : art === 'team' && w[i] === j ? null : j; p[i] = null
-                      setze(ww, p)
-                    }}>
-                    <span className="rb-nr">{skala === 'punkte15' ? (st.punkte[0] ? `${st.punkte[0]}–${st.punkte[1]}` : '0') : st.nr}</span>
-                    <span className="rb-name">{st.name}</span>
-                  </button>
-                ))}
-              </div>
-              {skala === 'punkte15' && w[i] != null && w[i]! < 5 && art !== 'team' && (
-                <div className="rb-punkte">
-                  {Array.from({ length: STUFEN[w[i]!].punkte[0] - STUFEN[w[i]!].punkte[1] + 1 }, (_, m) => STUFEN[w[i]!].punkte[0] - m).map((p) => (
-                    <button key={p} className={'rb-p' + ((pk[i] ?? punkteMitte(w[i]!)) === p ? ' an' : '')} onClick={() => { const pp = [...punkte]; pp[i] = p; setze(wahl, pp) }}>{p}</button>
-                  ))}
-                </div>
-              )}
-              {text === i ? <ol className="rb-text">{k.stufen.map((t, j) => <li key={j} value={j + 1}>{t || STUFEN[j].name}</li>)}</ol>
-                : w[i] != null && k.stufen[w[i]!] ? <div className="rb-text">{k.stufen[w[i]!]}</div> : null}
-              {art === 'abweichend' && <button className="link sehrklein" onClick={() => { const ww = [...wahl]; ww[i] = null; setze(ww, punkte) }}>Teamwert übernehmen</button>}
-            </>}
-          </div>
-        )
-      })}
-      {ergebnis && (
-        <div className="rb-ergebnis">
-          <span>Ergebnis</span>
-          <strong>{(() => { const n = rasterNote(r, w, skala, pk); return n == null ? '–' : skala === 'punkte15' ? `${n} P` : dezimal(n, 2) })()}</strong>
-          {offen > 0 && <span className="sehrklein">{offen} {offen === 1 ? 'Kriterium' : 'Kriterien'} offen – wird herausgerechnet</span>}
-        </div>
-      )}
+    <div className="raster-ergebnis">
+      <div><small>{titel}</small><div className="note-gross">{note == null ? '–' : skala === 'punkte15' ? String(Math.round(note)) : dezimal(note, 2)}</div></div>
+      <div>{zeilen.map((z, i) => <small key={i}>{z}<br /></small>)}</div>
+      {zuruecksetzen && <button className="knopf" onClick={zuruecksetzen}>Zurücksetzen</button>}
     </div>
+  )
+}
+
+/** Kompatibel zur bisherigen Schnittstelle: Tabelle + Ergebnis */
+export function RasterBewertung(props: Parameters<typeof RasterTabelle>[0] & { ergebnis?: boolean }) {
+  const { r, skala, anzeige, ergebnis = true } = props
+  const w = anzeige?.wahl ?? props.wahl ?? []
+  const n = rasterNote(r, w, skala, anzeige?.punkte ?? props.punkte)
+  const offen = r.kriterien.filter((_, i) => w[i] == null).length
+  return (
+    <>
+      {ergebnis && <RasterErgebnis titel={skala === 'punkte15' ? 'Punkte' : 'Note'} note={n} skala={skala}
+        zeilen={[offen ? `Noch ${offen} ${offen > 1 ? 'Kriterien' : 'Kriterium'} offen – werden herausgerechnet` : 'Alle Kriterien bewertet',
+          `Gewichteter Durchschnitt${skala === 'punkte15' ? '. In der gewählten Zelle die genaue Punktzahl antippen.' : '.'}`]}
+        zuruecksetzen={props.setze && props.wahl?.some((x) => x != null) ? () => props.setze!([], []) : undefined} />}
+      <RasterTabelle {...props} />
+    </>
   )
 }
 
@@ -252,7 +278,7 @@ export function RasterImportBlatt() {
     schliessen()
   }
   return (
-    <Blatt titel="Raster importieren" links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
+    <Blatt breit titel="Raster importieren" links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
       rechts={<button className="knopf flach" disabled={!erg?.ok} onClick={importieren}>Importieren</button>}>
       <Gruppe titel="1. Prompt für die KI" unter="Prompt kopieren, in eckigen Klammern Thema und Wünsche eintragen und in eine KI einfügen (z. B. Claude oder das Schul-KI-Tool). Keine Schülerdaten eingeben.">
         <div className="zeile"><button className="knopf primaer" onClick={kopieren}>Prompt kopieren</button></div>

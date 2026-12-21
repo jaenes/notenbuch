@@ -42,7 +42,7 @@ export function EintragBlatt({ leistungId, schuelerId }: { leistungId: string; s
   const vor = liste[i - 1]
   const nach = liste[i + 1]
   return (
-    <Blatt
+    <Blatt breit={l.art === 'raster'}
       titel={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Avatar s={s} groesse={26} /><span>{s.vorname} {s.nachname}<br /><span className="sehrklein">{l.titel}</span></span></span>}
       links={<span style={{ display: 'flex' }}>
         <button className="symbol" disabled={!vor} onClick={() => vor && setSid(vor.id)} aria-label="Vorherige">↑</button>
