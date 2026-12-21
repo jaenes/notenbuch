@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Gruppe, Zeile, bestaetigen, zeigeHinweis } from './basis'
 import { geheZu } from '../App'
-import { abmelden, anmelden, entsperren, holeSync, useVerbindung } from '../daten/verbindung'
+import { abmelden, anmelden, bestaetigungErneutSenden, entsperren, fehlerText, holeSync, profilVorhanden, useVerbindung } from '../daten/verbindung'
 import { supabaseKonfig, supabaseKonfigSpeichern } from '../daten/supabase'
 import { store } from '../daten/store'
 import { entschluesseln, neuesSalz, schluesselAus, verschluesseln } from '../daten/krypto'
@@ -51,14 +51,16 @@ function Anmelden() {
   const [laeuft, setLaeuft] = useState(false)
   const los = async (neu: boolean) => {
     setLaeuft(true); setFehler(null)
-    setFehler(await anmelden(email.trim(), pw, neu))
+    try { setFehler(await anmelden(email.trim(), pw, neu)) } catch (e) { setFehler(fehlerText(e instanceof Error ? e.message : String(e))) }
     setLaeuft(false)
   }
   return (
-    <Gruppe titel="Anmelden" unter="Beim ersten Mal „Konto anlegen“, auf weiteren Geräten „Anmelden“ – mit derselben E-Mail.">
+    <Gruppe titel="Anmelden" unter="Auf weiteren Geräten (z. B. iPad) einfach „Anmelden“ – mit derselben E-Mail und demselben Konto-Passwort. Es kommt dabei keine Mail. „Konto anlegen“ nur ein einziges Mal beim allerersten Gerät.">
       <Zeile><input className="links" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-Mail" /></Zeile>
       <Zeile><input className="links" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Passwort fürs Konto (mind. 6 Zeichen)" /></Zeile>
-      {fehler && <div className="hinweis" style={{ color: 'var(--orange)' }}>{fehler}</div>}
+      {fehler && <div className="hinweis" style={{ color: 'var(--orange)' }}>{fehler}
+        {/bestätig/i.test(fehler) && email && <> <button className="link" onClick={async () => setFehler(await bestaetigungErneutSenden(email.trim()))}>Bestätigungs-Mail erneut senden</button></>}
+      </div>}
       <Zeile>
         <button className="knopf primaer" disabled={laeuft || !email || pw.length < 6} onClick={() => los(false)}>Anmelden</button>
         <button className="knopf" disabled={laeuft || !email || pw.length < 6} onClick={() => los(true)}>Konto anlegen</button>
@@ -72,24 +74,33 @@ function Entsperren({ email }: { email: string }) {
   const [pw2, setPw2] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
   const [laeuft, setLaeuft] = useState(false)
+  const [erstes, setErstes] = useState<boolean | null>(null) // null = noch unbekannt
+  useEffect(() => { void profilVorhanden().then((p) => setErstes(p == null ? null : !p)) }, [])
+  const ok = pw.length >= 10 && (erstes ? pw2 === pw : true)
   return (
-    <Gruppe titel="Notenbuch-Passwort" unter={`Angemeldet als ${email}. Dieses zweite Passwort verschlüsselt deine Noten. Beim ersten Gerät legst du es fest, auf allen weiteren gibst du dasselbe ein. Gut merken – es lässt sich nicht zurücksetzen!`}>
-      <Zeile><input className="links" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Notenbuch-Passwort (mind. 10 Zeichen)" /></Zeile>
-      <Zeile><input className="links" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="Wiederholen (nur beim ersten Gerät nötig)" /></Zeile>
+    <Gruppe titel={erstes ? 'Notenbuch-Passwort festlegen' : 'Notenbuch-Passwort eingeben'}
+      unter={erstes
+        ? `Angemeldet als ${email}. Dieses zweite Passwort verschlüsselt deine Noten. Du gibst es später auf jedem weiteren Gerät ein. Gut merken – es lässt sich nicht zurücksetzen!`
+        : `Angemeldet als ${email}. Gib dasselbe Notenbuch-Passwort ein, das du auf deinem ersten Gerät festgelegt hast – nicht das Konto-Passwort. Falls Safari ein „starkes Passwort“ vorschlägt: ablehnen.`}>
+      <Zeile><input className="links" type="password" name="notenbuch-schluessel" autoComplete={erstes ? 'new-password' : 'off'} data-1p-ignore data-lpignore="true"
+        autoCapitalize="off" autoCorrect="off" spellCheck={false}
+        value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Notenbuch-Passwort (mind. 10 Zeichen)" /></Zeile>
+      {erstes && <Zeile><input className="links" type="password" name="notenbuch-schluessel-2" autoComplete="new-password" autoCapitalize="off" autoCorrect="off"
+        value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="Wiederholen" /></Zeile>}
       {fehler && <div className="hinweis" style={{ color: 'var(--rot)' }}>{fehler}</div>}
       <Zeile>
-        <button className="knopf primaer" disabled={laeuft || pw.length < 10 || (!!pw2 && pw2 !== pw)} onClick={async () => {
+        <button className="knopf primaer" disabled={laeuft || !ok} onClick={async () => {
           setLaeuft(true); setFehler(null)
           try {
             const r = await entsperren(pw)
-            if (r === 'falsch') setFehler('Das Passwort passt nicht zu den Daten auf dem Server.')
+            if (r === 'falsch') setFehler('Dieses Notenbuch-Passwort passt nicht zu deinen Daten auf dem Server. Häufige Ursache: das Konto-Passwort statt des Notenbuch-Passworts eingegeben, oder Safari hat ein vorgeschlagenes Passwort eingesetzt. Groß-/Kleinschreibung beachten.')
             else zeigeHinweis(r === 'neu' ? 'Sync ist eingerichtet. Deine Daten werden verschlüsselt hochgeladen.' : 'Entsperrt – Daten werden geladen.')
           } catch (e) {
-            setFehler(e instanceof Error ? e.message : String(e))
+            setFehler(fehlerText(e instanceof Error ? e.message : String(e)))
           }
           setLaeuft(false)
         }}>Entsperren</button>
-        {pw2 && pw2 !== pw && <span className="klein ungueltig">stimmt nicht überein</span>}
+        {erstes && pw2 && pw2 !== pw && <span className="klein ungueltig">stimmt nicht überein</span>}
         <span style={{ flex: 1 }} />
         <button className="link" onClick={() => abmelden(false)}>Abmelden</button>
       </Zeile>
@@ -105,7 +116,7 @@ function Status() {
       <Zeile label="Konto"><span className="klein">{v.email}</span></Zeile>
       <Zeile label="Status">
         <span className="klein" style={s.art === 'fehler' ? { color: 'var(--rot)' } : undefined}>
-          {s.art === 'laeuft' ? 'synchronisiere …' : s.art === 'fehler' ? `Fehler: ${s.text}`
+          {s.art === 'laeuft' ? 'synchronisiere …' : s.art === 'fehler' ? `Fehler: ${fehlerText(s.text)}`
             : s.art === 'bereit' ? `zuletzt ${new Date(s.zuletzt ?? 0).toLocaleTimeString('de-DE')}${s.ungesendet ? ` · ${s.ungesendet} offen` : ''}` : '–'}
         </span>
       </Zeile>

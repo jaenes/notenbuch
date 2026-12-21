@@ -58,6 +58,11 @@ export class Sync {
     return 'ok'
   }
 
+  /** Gibt es schon ein erstes Gerät (Profil auf dem Server)? */
+  async hatProfil(): Promise<boolean> {
+    return !!(await this.backend.holeProfil())
+  }
+
   /** Schlüssel aus einem früheren Start wiederverwenden. */
   async gemerktenSchluesselLaden(): Promise<boolean> {
     const key = await this.store.meta<CryptoKey>('syncSchluessel')
