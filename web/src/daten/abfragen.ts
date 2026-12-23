@@ -4,7 +4,7 @@ import { standardSchluessel, wertAusPunkten, type Notenschluessel, type Rundung 
 import { FESTE_VORLAGEN, type Vorlage } from '../kern/vorlagen'
 import type { Notenskala } from '../kern/notenformat'
 import { berechne, jahresnote, schlechtesteNote, zaehlt, type EintragDaten, type Ergebnis, type Ueberschreibungen } from '../kern/rechner'
-import { helpStand } from '../kern/help'
+import { HELP_TENDENZ, helpStand } from '../kern/help'
 import { uebersicht, heuteISO, tageBis, type LeistungInfo, type Punkt } from '../kern/notenschluss'
 import { Schulkalender } from '../kern/schultage'
 
@@ -134,6 +134,12 @@ export class Abfragen {
 
   regeln(lg: Lerngruppe): Rechenregeln {
     return { skala: lg.skala, tendenz: lg.tendenz, rundungsgrenze: lg.rundungsgrenze, leereKategorienUmverteilen: lg.leereKategorienUmverteilen }
+  }
+
+  /** Regeln zum Anzeigen einer Einzelnote: HeLP-Pläne haben feste Tendenzen (4+ = 3,7). */
+  anzeigeRegeln(l: Leistung, lg: Lerngruppe, e?: Eintrag): Rechenregeln {
+    const r = this.regeln(lg)
+    return l.art === 'help' && e?.ueberschreibung == null ? { ...r, tendenz: HELP_TENDENZ } : r
   }
 
   schluessel(l: Leistung, lg: Lerngruppe): Notenschluessel {

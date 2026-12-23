@@ -173,7 +173,7 @@ export function Tabelle({ lg, aktuell }: { lg: Lerngruppe; aktuell: HJ }) {
         else inhalt = (
           <>
             <StatusMarke e={ein} regeln={regeln} />
-            <Note wert={q.wirksamerWert(ein, l, lg)} regeln={regeln} markiert={ein.ueberschreibung != null} />
+            <Note wert={q.wirksamerWert(ein, l, lg)} regeln={q.anzeigeRegeln(l, lg, ein)} markiert={ein.ueberschreibung != null} />
             {l.art === 'punkte' && ein.punkte != null && <span className="sehrklein">{zahlText(ein.punkte)} P</span>}
             {l.art === 'help' && !!ein.versuche?.length && <HelpKurz e={ein} />}
             {ein.kommentar && <span style={{ position: 'absolute', top: 4, right: 6, fontSize: 8 }} aria-label="Kommentar">💬</span>}

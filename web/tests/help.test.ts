@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { helpStand, type HelpVersuch } from '../src/kern/help'
+import { HELP_TENDENZ, helpStand, type HelpVersuch } from '../src/kern/help'
+import { anzeige, standardRegeln } from '../src/kern/notenformat'
 import { Abfragen } from '../src/daten/abfragen'
 import type { Datensatz, Leistung, Lerngruppe, Schueler } from '../src/daten/modell'
 
@@ -9,9 +10,13 @@ const note = (t: string[], x = {}, zu = false) => helpStand({ versuche: v(...t),
 describe('Mathe-HeLP', () => {
   it('Niveaus und Bonus', () => {
     expect([note(['A+']), note(['B+']), note(['C+'])]).toEqual([4, 3, 2])
-    expect(note(['A+'], { heft: true })).toBe(3.5)
-    expect(note(['B+'], { heft: true, reflexion: true })).toBe(2)
-    expect(note(['C+'], { heft: true, reflexion: true })).toBe(1)
+    const z = { heft: true, reflexion: true, handlungsprodukt: true, lernpartner: true, konsolidierung: true }
+    expect(note(['A+'], { heft: true })).toBe(3.7)
+    expect(note(['A+'], { lernpartner: true, konsolidierung: true })).toBe(3.3)
+    expect(note(['A+'], { heft: true, reflexion: true, handlungsprodukt: true })).toBe(3)
+    expect([note(['A+'], z), note(['B+'], z), note(['C+'], z)]).toEqual([3, 2, 1]) // höchstens eine Notenstufe
+    const h = { ...standardRegeln, tendenz: HELP_TENDENZ }
+    expect([4, 3.7, 3.3, 3, 2.7, 2.3, 1.7, 1.3].map((w) => anzeige(w, h))).toEqual(['4', '4+', '3-', '3', '3+', '2-', '2+', '1-'])
   })
   it('nicht bestanden = 5 ohne Bonus, nie angetreten = 6 erst nach Abschluss', () => {
     expect(note(['C-'], { heft: true, reflexion: true })).toBe(5)

@@ -126,9 +126,12 @@ export interface Eintrag extends Basis {
   rasterNr?: number
   /** HeLP-Plan: alle Könnensnachweise in Reihenfolge */
   versuche?: HelpVersuch[]
-  /** HeLP-Plan: Heftführung bzw. Reflexion erbracht (je eine halbe Note besser) */
+  /** HeLP-Plan: erbrachte Zusätze (je ein Schritt besser, zusammen höchstens eine Notenstufe) */
   heft?: boolean
   reflexion?: boolean
+  handlungsprodukt?: boolean
+  lernpartner?: boolean
+  konsolidierung?: boolean
   kommentar: string
 }
 

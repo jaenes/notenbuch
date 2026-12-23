@@ -1,5 +1,6 @@
 // Mathe-HeLP: Jedes Thema ist ein Plan. Könnensnachweise (KN) gibt es auf Niveau A (Note 4), B (Note 3) und C (Note 2).
-// Heftführung und Reflexion verbessern eine bestandene Note um je eine halbe Note.
+// Jeder Zusatz (Heft, Reflexion …) verbessert eine bestandene Note um einen Schritt: 4 → 4+ (3,7) → 3- (3,3) → 3.
+// Mehr als eine ganze Notenstufe geht nicht.
 
 export type HelpNiveau = 'A' | 'B' | 'C'
 /** offen = angetreten, Ergebnis steht noch aus */
@@ -15,7 +16,21 @@ export interface HelpDaten {
   versuche?: HelpVersuch[]
   heft?: boolean
   reflexion?: boolean
+  handlungsprodukt?: boolean
+  lernpartner?: boolean
+  konsolidierung?: boolean
 }
+
+export type HelpZusatz = 'heft' | 'reflexion' | 'handlungsprodukt' | 'lernpartner' | 'konsolidierung'
+export const ZUSAETZE: [HelpZusatz, string, string][] = [
+  ['heft', '📓', 'Heft'], ['reflexion', '💭', 'Reflexion'], ['handlungsprodukt', '🛠️', 'Handlungsprodukt'],
+  ['lernpartner', '🤝', 'Lernpartner'], ['konsolidierung', '🔁', 'Konsolidierung'],
+]
+/** Verbesserung nach 0, 1, 2 und ab 3 Zusätzen – höchstens eine Notenstufe */
+const VERBESSERUNG = [0, 0.3, 0.7, 1]
+/** Abstand von + und - in HeLP-Plänen (4+ = 3,7) */
+export const HELP_TENDENZ = 0.3
+export const zusaetzeVon = (d: HelpDaten) => ZUSAETZE.filter(([k]) => d[k])
 
 export const NIVEAUS: HelpNiveau[] = ['A', 'B', 'C']
 export const NIVEAU_NOTE: Record<HelpNiveau, number> = { A: 4, B: 3, C: 2 }
@@ -41,7 +56,7 @@ export function helpStand(d: HelpDaten, abgeschlossen = false): HelpStand {
   const offen = v.some((x) => x.ergebnis === 'offen')
 
   let wert: number | undefined
-  if (bestes) wert = NIVEAU_NOTE[bestes] - (d.heft ? 0.5 : 0) - (d.reflexion ? 0.5 : 0)
+  if (bestes) wert = Math.round((NIVEAU_NOTE[bestes] - VERBESSERUNG[Math.min(3, zusaetzeVon(d).length)]) * 10) / 10
   else if (nichtBestanden) wert = 5
   else if (!v.length && abgeschlossen) wert = 6
 

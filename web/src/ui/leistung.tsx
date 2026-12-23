@@ -217,7 +217,7 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art:
         </Zeile>
         <Schalter label="Noch nicht geschrieben (geplant)" wert={geplant} setze={setGeplant} />
       </Gruppe>
-      <Gruppe unter={art === 'help' ? 'Könnensnachweise auf Niveau A (4), B (3) oder C (2), Heftführung und Reflexion je eine halbe Note besser. Die App zählt die Versuche.' : art === 'raster' ? 'Du klickst je Schüler die Stufen der Kriterien an, die Note ergibt sich aus dem gewichteten Raster.' : art === 'punkte' ? 'Du trägst je Schüler die erreichten Punkte ein, die Note ergibt sich aus dem Notenschlüssel.'
+      <Gruppe unter={art === 'help' ? 'Könnensnachweise auf Niveau A (4), B (3) oder C (2), Zusätze wie Heft oder Reflexion verbessern schrittweise (4 → 4+ → 3- → 3), höchstens um eine Notenstufe. Die App zählt die Versuche.' : art === 'raster' ? 'Du klickst je Schüler die Stufen der Kriterien an, die Note ergibt sich aus dem gewichteten Raster.' : art === 'punkte' ? 'Du trägst je Schüler die erreichten Punkte ein, die Note ergibt sich aus dem Notenschlüssel.'
         : 'Gewicht 2 zählt doppelt so viel wie Gewicht 1 in derselben Kategorie; 0,5 halb so viel. Beliebige Werte möglich.'}>
         <div style={{ padding: 10 }}><Segment breit werte={[['note', 'Note'], ['punkte', 'Punkte'], ['raster', 'Raster'], ...(regeln.skala === 'note1bis6' || art === 'help' ? [['help', 'HeLP-Plan'] as [Leistungsart, string]] : [])]} wert={art} setze={setArt} /></div>
         {art === 'raster' && (

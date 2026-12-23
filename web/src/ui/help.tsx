@@ -1,14 +1,14 @@
 import { store, useDaten } from '../daten/store'
 import type { Eintrag, Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Avatar, Gruppe, Note, Zeile, bestaetigen, useBlatt } from './basis'
-import { HELP_ZEICHEN, NIVEAUS, NIVEAU_NOTE, helpStand, versucheAnzahl, type HelpErgebnis, type HelpNiveau, type HelpVersuch } from '../kern/help'
+import { HELP_ZEICHEN, NIVEAUS, NIVEAU_NOTE, ZUSAETZE, helpStand, versucheAnzahl, type HelpErgebnis, type HelpNiveau, type HelpVersuch } from '../kern/help'
 import { heuteISO, kurzDatum } from '../kern/notenschluss'
 import { EintragBlatt, eintragSetzen } from './eintrag'
 import { StatusMarke } from './statusmarke'
 
-const REGELN = 'A = 4, B = 3, C = 2. Heftführung und Reflexion verbessern eine bestandene Note um je eine halbe. Angetreten, aber nichts bestanden = 5. Nie angetreten = 6, sobald der Plan abgeschlossen ist.'
+const REGELN = 'A = 4, B = 3, C = 2. Jeder Zusatz verbessert eine bestandene Note um einen Schritt: 4 → 4+ (3,7) → 3- (3,3) → 3. Mehr als eine Notenstufe geht nicht, also zählen höchstens drei Zusätze. Angetreten, aber nichts bestanden = 5. Nie angetreten = 6, sobald der Plan abgeschlossen ist.'
 
-/** Nächsten Versuch starten, Ergebnis eintragen, Heft und Reflexion abhaken */
+/** Nächsten Versuch starten, Ergebnis eintragen, Zusätze abhaken */
 function HelpSteuerung({ l, s, e }: { l: Leistung; s: Schueler; e?: Eintrag }) {
   const st = helpStand(e ?? {}, l.helpAbgeschlossen)
   const versuche = e?.versuche ?? []
@@ -36,9 +36,10 @@ function HelpSteuerung({ l, s, e }: { l: Leistung; s: Schueler; e?: Eintrag }) {
           ))}
         </span>
       )}
-      <span className="help-block">
-        <button className={'help-knopf' + (e?.heft ? ' an' : '')} aria-pressed={!!e?.heft} onClick={() => setze({ heft: !e?.heft || undefined })}>📓 Heft</button>
-        <button className={'help-knopf' + (e?.reflexion ? ' an' : '')} aria-pressed={!!e?.reflexion} onClick={() => setze({ reflexion: !e?.reflexion || undefined })}>💭 Reflexion</button>
+      <span className="help-block help-zusatz">
+        {ZUSAETZE.map(([k, symbol, name]) => (
+          <button key={k} className={'help-knopf' + (e?.[k] ? ' an' : '')} aria-pressed={!!e?.[k]} onClick={() => setze({ [k]: !e?.[k] || undefined })}>{symbol} {name}</button>
+        ))}
       </span>
     </div>
   )
@@ -88,7 +89,7 @@ export function HelpPlan({ l, lg }: { l: Leistung; lg: Lerngruppe }) {
               </button>
               {!e || e.status === 'gewertet' ? <HelpSteuerung l={l} s={s} e={e} /> : <span className="help-steuerung" />}
               <span className="help-note">{e && e.status !== 'gewertet' ? <StatusMarke e={e} regeln={regeln} gross />
-                : <Note wert={z && q.wirksamerWert(z, l, lg)} regeln={regeln} gross markiert={e?.ueberschreibung != null} />}</span>
+                : <Note wert={z && q.wirksamerWert(z, l, lg)} regeln={q.anzeigeRegeln(l, lg, e)} gross markiert={e?.ueberschreibung != null} />}</span>
             </div>
           )
         })}
@@ -109,7 +110,7 @@ export function HelpEintrag({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schu
     <>
       <Gruppe titel="Könnensnachweis" unter={REGELN}>
         <div className="zeile"><HelpSteuerung l={l} s={s} e={e} /></div>
-        <Zeile label="Berechnete Note"><Note wert={z && q.berechneterWert(z, l, lg)} regeln={q.regeln(lg)} gross /></Zeile>
+        <Zeile label="Berechnete Note"><Note wert={z && q.berechneterWert(z, l, lg)} regeln={q.anzeigeRegeln(l, lg)} gross /></Zeile>
       </Gruppe>
       <Gruppe titel={`Bisher ${versucheAnzahl(versuche.length)}`}>
         {versuche.map((v, i) => (

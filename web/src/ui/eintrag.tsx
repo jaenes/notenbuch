@@ -4,6 +4,7 @@ import type { Eintrag, Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Avatar, Blatt, Gruppe, Note, NotenFeld, Schalter, Schnellwahl, Segment, ZahlFeld, Zeile, useBlatt } from './basis'
 import { dezimal, zahlText } from '../kern/notenformat'
 import { statusKurz, type Eintragsstatus } from '../kern/rechner'
+import { zusaetzeVon } from '../kern/help'
 import { HelpEintrag } from './help'
 import { RasterEintrag } from './teams'
 
@@ -22,7 +23,7 @@ export function eintragSetzen(leistungId: string, schuelerId: string, aenderung:
     neu.nachtermin = undefined
   }
   const leer = neu.status === 'gewertet' && neu.wert == null && neu.punkte == null && neu.ueberschreibung == null && !neu.kommentar && !neu.rasterWahl?.some((w) => w != null) && !neu.rasterNr
-    && !neu.versuche?.length && !neu.heft && !neu.reflexion
+    && !neu.versuche?.length && !zusaetzeVon(neu).length
   if (alt && leer) store.loeschen(alt.id)
   else if (alt) store.aendern(alt, aenderung)
   else if (!leer) {
