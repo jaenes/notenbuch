@@ -461,3 +461,30 @@ table.liste th, table.liste td { padding: 6px 8px; border-bottom: 1px solid var(
 .hj-gewicht input { width: 64px; text-align: right; }
 .zeile .hj-gewicht input { width: 64px; text-align: right; padding: 6px 8px; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche2); color: var(--text); font-size: 15px; font-weight: 600; }
 .zeile .hj-gewicht input:focus { outline: none; border-color: var(--akzent); box-shadow: 0 0 0 3px var(--akzent-hell); }
+/* ---------- Mathe-HeLP ---------- */
+.help-zeile { flex-wrap: wrap; }
+.help-name { flex: 1 1 210px; display: flex; gap: 10px; align-items: center; border: 0; background: none; color: inherit; text-align: left; padding: 0; }
+.help-steuerung { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.help-block { display: inline-flex; gap: 6px; align-items: center; min-height: 34px; }
+.help-knopf { border: 1px solid var(--linie); background: var(--flaeche2); color: var(--text); border-radius: 10px; padding: 7px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.help-knopf.niveau { min-width: 36px; color: var(--akzent); font-size: 15px; padding: 6px 8px; }
+.help-knopf:disabled { opacity: .3; }
+.help-knopf.an { background: var(--akzent); border-color: transparent; color: var(--flaeche); }
+.help-knopf.gut { color: var(--gruen); border-color: currentColor; }
+.help-knopf.schlecht { color: var(--rot); border-color: currentColor; }
+.help-marken { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
+.help-marke { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, currentColor 13%, transparent); }
+.help-marke.bestanden { color: var(--gruen); }
+.help-marke.nicht { color: var(--rot); }
+.help-marke.offen { color: var(--orange); }
+.help-note { width: 46px; text-align: right; margin-left: auto; }
+.help-versuch .label { flex: 1 0 auto; white-space: nowrap; }
+.help-versuch input[type=date] { flex: 0 1 auto; width: auto; min-width: 0; }
+@media (max-width: 700px) {
+  .help-name { flex: 1 1 0; min-width: 0; }
+  .help-note { order: 1; }
+  .help-zeile .help-steuerung { order: 2; width: 100%; }
+  .help-versuch { flex-wrap: wrap; }
+  .help-versuch .label { flex: 1 1 60%; }
+  .help-versuch input[type=date], .help-versuch select { order: 1; }
+}

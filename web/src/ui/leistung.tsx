@@ -9,6 +9,7 @@ import { SchluesselTabelle, VorlagenAuswahl } from './notenschluessel'
 import { heuteISO } from '../kern/notenschluss'
 import { EintragBlatt, eintragSetzen } from './eintrag'
 import { RasterAnsicht, RasterBlatt } from './raster'
+import { HelpPlan } from './help'
 import { TeamListe } from './teams'
 import { rasterListe, wirksam } from '../daten/rasterbewertung'
 import type { RasterDef } from '../kern/raster'
@@ -59,8 +60,9 @@ export function LeistungDetail({ id }: { id: string }) {
   const kat = q.kategorien(lg.id).find((k) => k.id === l.kategorieId)
   const schnitt = q.klassenschnitt(l, lg)
   return (
-    <Blatt titel={l.titel} links={<button className="knopf flach" onClick={() => oeffnen(<LeistungFormular lg={lg} hj={l.halbjahr} leistung={l} />)}>Bearbeiten</button>}
+    <Blatt breit={l.art === 'help'} titel={l.titel} links={<button className="knopf flach" onClick={() => oeffnen(<LeistungFormular lg={lg} hj={l.halbjahr} leistung={l} />)}>Bearbeiten</button>}
       rechts={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
+      {l.art === 'help' && <HelpPlan l={l} lg={lg} />}
       <Gruppe>
         <Zeile label="Kategorie"><span className="klein" style={kat ? undefined : { color: 'var(--rot)' }}>{kat?.name ?? 'keine – zählt nicht!'}</span></Zeile>
         <Zeile label="Datum"><span className="klein">{l.datum.split('-').reverse().join('.')}</span></Zeile>
@@ -70,16 +72,16 @@ export function LeistungDetail({ id }: { id: string }) {
         {l.quelle && <Zeile label="Importiert aus"><span className="klein">{l.quelle}</span></Zeile>}
         {l.geplant && <Zeile><button className="link" onClick={() => store.aendern(l, { geplant: false })}>Als geschrieben markieren</button></Zeile>}
       </Gruppe>
-      {!l.geplant && <SpiegelTabelle werte={q.eintraegeVon(l.id).filter((e) => zaehlt(e.status)).map((e) => q.wirksamerWert(e, l, lg)).filter((w): w is number => w != null)} regeln={regeln} />}
+      {!l.geplant && <SpiegelTabelle werte={q.eintraegeZaehlend(l).filter((e) => zaehlt(e.status)).map((e) => q.wirksamerWert(e, l, lg)).filter((w): w is number => w != null)} regeln={regeln} />}
       {l.art === 'raster' && l.raster && (
         <details className="raster-info"><summary>Raster: <strong>{l.raster.name}</strong> · {l.raster.kriterien.length} Kriterien</summary><RasterAnsicht r={l.raster} /></details>
       )}
       {l.art === 'raster' && l.raster && <TeamListe l={l} lg={lg} />}
-      <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : l.art === 'raster' ? 'Bewerten' : 'Noten erfassen'}
+      {l.art !== 'help' && <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : l.art === 'raster' ? 'Bewerten' : 'Noten erfassen'}
         unter={l.art === 'raster' ? 'Schüler antippen und die Stufen je Kriterium anklicken. Fehlen (entschuldigt, NF6/NF00, NF) stellst du dort oben ein.' : l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'
           : 'Eingabe wie „2+“, „2-“, „2,3“, „1-2“ bzw. Notenpunkte. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'}>
         {q.schueler(lg.id).map((s) => <ErfassungsZeile key={s.id} l={l} lg={lg} s={s} />)}
-      </Gruppe>
+      </Gruppe>}
       {l.art === 'punkte' && (
         <Gruppe titel="Notenschlüssel">
           <div style={{ padding: '8px 14px 10px' }}>
@@ -166,7 +168,7 @@ function ErfassungsZeile({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schuele
 
 // ---------- Leistung anlegen / bearbeiten ----------
 
-export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { lg: Lerngruppe; hj: 1 | 2; leistung?: Leistung; geplant?: boolean }) {
+export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art: artStart }: { lg: Lerngruppe; hj: 1 | 2; leistung?: Leistung; geplant?: boolean; art?: Leistungsart }) {
   const q = useDaten()
   const { schliessen, oeffnen } = useBlatt()
   const regeln = q.regeln(lg)
@@ -174,8 +176,8 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { 
   const [titel, setTitel] = useState(leistung?.titel ?? '')
   const [datum, setDatum] = useState(leistung?.datum ?? heuteISO())
   const [halbjahr, setHalbjahr] = useState<1 | 2>(leistung?.halbjahr ?? hj)
-  const [kategorieId, setKategorieId] = useState(leistung?.kategorieId ?? kats[0]?.id ?? '')
-  const [art, setArt] = useState<Leistungsart>(leistung?.art ?? 'note')
+  const [kategorieId, setKategorieId] = useState(leistung?.kategorieId ?? (artStart === 'help' ? kats.find((k) => /sonst/i.test(k.name))?.id : undefined) ?? kats[0]?.id ?? '')
+  const [art, setArt] = useState<Leistungsart>(leistung?.art ?? artStart ?? 'note')
   const [maxPunkte, setMaxPunkte] = useState<number | undefined>(leistung?.maxPunkte || undefined)
   const [gewicht, setGewicht] = useState<number | undefined>(leistung?.gewicht ?? 1)
   const [geplant, setGeplant] = useState(leistung?.geplant ?? !!geplantStart)
@@ -187,7 +189,7 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { 
   const rasterGesperrt = !!leistung?.raster && q.eintraegeVon(leistung.id).some((e) => e.rasterWahl?.some((w) => w != null))
   const rasterListe = q.rastervorlagen()
   const [schluesselOffen, setSchluesselOffen] = useState(false)
-  const gueltig = titel.trim() && kategorieId && gewicht != null && gewicht >= 0 && (art === 'note' || (art === 'raster' ? !!raster : (maxPunkte ?? 0) > 0))
+  const gueltig = titel.trim() && kategorieId && gewicht != null && gewicht >= 0 && (art === 'note' || art === 'help' || (art === 'raster' ? !!raster : (maxPunkte ?? 0) > 0))
 
   const sichern = () => {
     const daten = {
@@ -202,10 +204,10 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { 
 
   const bestehen = sortiert(schluessel).filter((s) => (regeln.skala === 'note1bis6' ? s.wert < 4.5 : s.wert >= 5)).pop()
   return (
-    <Blatt titel={leistung ? 'Leistung bearbeiten' : 'Neue Leistung'} links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
+    <Blatt titel={leistung ? 'Leistung bearbeiten' : art === 'help' ? 'Neuer HeLP-Plan' : 'Neue Leistung'} links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
       rechts={<button className="knopf flach" disabled={!gueltig} onClick={sichern}>Sichern</button>}>
       <Gruppe>
-        <Zeile><input className="links" autoFocus={!leistung} value={titel} onChange={(e) => setTitel(e.target.value)} placeholder="Titel, z. B. 1. Klassenarbeit" /></Zeile>
+        <Zeile><input className="links" autoFocus={!leistung} value={titel} onChange={(e) => setTitel(e.target.value)} placeholder={art === 'help' ? 'Thema des Plans, z. B. Brüche' : 'Titel, z. B. 1. Klassenarbeit'} /></Zeile>
         <Zeile label="Datum"><input type="date" value={datum} onChange={(e) => setDatum(e.target.value)} /></Zeile>
         <Zeile label="Halbjahr"><Segment werte={[[1, '1. HJ'], [2, '2. HJ']]} wert={halbjahr} setze={setHalbjahr} /></Zeile>
         <Zeile label="Kategorie">
@@ -215,9 +217,9 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart }: { 
         </Zeile>
         <Schalter label="Noch nicht geschrieben (geplant)" wert={geplant} setze={setGeplant} />
       </Gruppe>
-      <Gruppe unter={art === 'raster' ? 'Du klickst je Schüler die Stufen der Kriterien an, die Note ergibt sich aus dem gewichteten Raster.' : art === 'punkte' ? 'Du trägst je Schüler die erreichten Punkte ein, die Note ergibt sich aus dem Notenschlüssel.'
+      <Gruppe unter={art === 'help' ? 'Könnensnachweise auf Niveau A (4), B (3) oder C (2), Heftführung und Reflexion je eine halbe Note besser. Die App zählt die Versuche.' : art === 'raster' ? 'Du klickst je Schüler die Stufen der Kriterien an, die Note ergibt sich aus dem gewichteten Raster.' : art === 'punkte' ? 'Du trägst je Schüler die erreichten Punkte ein, die Note ergibt sich aus dem Notenschlüssel.'
         : 'Gewicht 2 zählt doppelt so viel wie Gewicht 1 in derselben Kategorie; 0,5 halb so viel. Beliebige Werte möglich.'}>
-        <div style={{ padding: 10 }}><Segment breit werte={[['note', 'Note'], ['punkte', 'Punkte'], ['raster', 'Raster']]} wert={art} setze={setArt} /></div>
+        <div style={{ padding: 10 }}><Segment breit werte={[['note', 'Note'], ['punkte', 'Punkte'], ['raster', 'Raster'], ...(regeln.skala === 'note1bis6' || art === 'help' ? [['help', 'HeLP-Plan'] as [Leistungsart, string]] : [])]} wert={art} setze={setArt} /></div>
         {art === 'raster' && (
           <Zeile label="Bewertungsraster">
             <select value={raster ? rasterListe.find((v) => v.name === raster.name)?.id ?? '_' : ''} disabled={rasterGesperrt}

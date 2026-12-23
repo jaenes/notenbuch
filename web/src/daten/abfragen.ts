@@ -4,6 +4,7 @@ import { standardSchluessel, wertAusPunkten, type Notenschluessel, type Rundung 
 import { FESTE_VORLAGEN, type Vorlage } from '../kern/vorlagen'
 import type { Notenskala } from '../kern/notenformat'
 import { berechne, jahresnote, schlechtesteNote, zaehlt, type EintragDaten, type Ergebnis, type Ueberschreibungen } from '../kern/rechner'
+import { helpStand } from '../kern/help'
 import { uebersicht, heuteISO, tageBis, type LeistungInfo, type Punkt } from '../kern/notenschluss'
 import { Schulkalender } from '../kern/schultage'
 
@@ -103,6 +104,20 @@ export class Abfragen {
     return this.eintragIndex.get(`${leistungId}|${schuelerId}`)
   }
 
+  /**
+   * Eintrag, wie er für die Note zählt. In einem abgeschlossenen HeLP-Plan zählen auch Schüler ohne Eintrag
+   * (nie angetreten = 6), dafür gibt es hier einen leeren Eintrag, der nicht gespeichert ist.
+   */
+  eintragZaehlend(l: Leistung, schuelerId: string): Eintrag | undefined {
+    return this.eintrag(l.id, schuelerId) ?? (l.art === 'help' && l.helpAbgeschlossen && !l.geplant
+      ? { typ: 'eintrag', id: '', geaendert: 0, leistungId: l.id, schuelerId, status: 'gewertet', kommentar: '' } : undefined)
+  }
+
+  eintraegeZaehlend(l: Leistung): Eintrag[] {
+    if (l.art !== 'help') return this.eintraegeVon(l.id)
+    return this.schueler(l.lerngruppeId).map((s) => this.eintragZaehlend(l, s.id)).filter((e): e is Eintrag => !!e)
+  }
+
   eintraegeVon(leistungId: string): Eintrag[] {
     return this.kinderVon<Eintrag>(leistungId, 'eintrag')
   }
@@ -148,6 +163,7 @@ export class Abfragen {
     if (e.status === 'unentschuldigt') return schlechtesteNote(lg.skala)
     if (e.status !== 'gewertet') return undefined
     if (l.art === 'note' || l.art === 'raster') return e.wert
+    if (l.art === 'help') return lg.skala === 'note1bis6' ? helpStand(e, l.helpAbgeschlossen).wert : undefined
     if (e.punkte == null || !(l.maxPunkte > 0)) return undefined
     return wertAusPunkten(this.schluessel(l, lg), e.punkte, l.maxPunkte, this.rundung(l, lg))
   }
@@ -167,7 +183,7 @@ export class Abfragen {
     const daten: EintragDaten[] = []
     for (const l of this.leistungenFuerZeugnis(lg, hj)) {
       if (l.geplant || !l.kategorieId || !katIds.has(l.kategorieId)) continue
-      const e = this.eintrag(l.id, s.id)
+      const e = this.eintragZaehlend(l, s.id)
       if (!e) continue
       daten.push({
         leistungTitel: l.titel, kategorieId: l.kategorieId, gewicht: l.gewicht, status: e.status,
@@ -193,7 +209,7 @@ export class Abfragen {
   }
 
   klassenschnitt(l: Leistung, lg: Lerngruppe): number | undefined {
-    const w = this.eintraegeVon(l.id)
+    const w = this.eintraegeZaehlend(l)
       .filter((e) => zaehlt(e.status))
       .map((e) => this.wirksamerWert(e, l, lg))
       .filter((x): x is number => x != null)
@@ -256,7 +272,7 @@ export class Abfragen {
     for (const l of this.leistungen(lg.id, hj)) {
       if (l.geplant || !(l.gewicht > 0)) continue
       if (l.kategorieId && kats.has(l.kategorieId) && !(kats.get(l.kategorieId)! > 0)) continue
-      const e = this.eintrag(l.id, s.id)
+      const e = this.eintragZaehlend(l, s.id)
       if (e && zaehlt(e.status) && this.wirksamerWert(e, l, lg) != null) n++
     }
     return n
@@ -287,7 +303,7 @@ export class Abfragen {
       const ohne: string[] = []
       const fehlt: string[] = []
       for (const s of schueler) {
-        const e = this.eintrag(l.id, s.id)
+        const e = this.eintragZaehlend(l, s.id)
         if (!e) ohne.push(s.id)
         else if (e.status === 'fehlt') fehlt.push(s.id)
         else if (e.status === 'gewertet' && this.wirksamerWert(e, l, lg) == null) ohne.push(s.id)

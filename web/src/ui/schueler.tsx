@@ -7,6 +7,7 @@ import { runden } from '../kern/rechner'
 import { kurzDatum } from '../kern/notenschluss'
 import { EintragBlatt } from './eintrag'
 import { SchuelerHinzufuegen } from './formulare'
+import { versucheAnzahl, versucheText } from '../kern/help'
 import { StatusMarke } from './statusmarke'
 
 export function SchuelerListe({ lg, aktuell }: { lg: Lerngruppe; aktuell: 1 | 2 }) {
@@ -98,10 +99,10 @@ export function SchuelerDetail({ id, hj: hjStart }: { id: string; hj: 1 | 2 }) {
       {erg.kategorien.map((k) => (
         <Gruppe key={k.id} titel={k.name} rechts={k.wirksamerAnteil != null ? `zählt ${Math.round(k.wirksamerAnteil * 100)} %` : 'zählt nicht'}>
           {leistungen.filter((l) => l.kategorieId === k.id).map((l) => {
-            const e = q.eintrag(l.id, s.id)
+            const e = q.eintragZaehlend(l, s.id)
             return (
               <div key={l.id} className="zeile klickbar" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>
-                <div className="label">{l.titel}<div className="sehrklein">{kurzDatum(l.datum)}{l.gewicht !== 1 ? ` · ×${zahlText(l.gewicht)}` : ''}{l.halbjahr !== hj ? ` · ${l.halbjahr}. HJ` : ''}</div></div>
+                <div className="label">{l.titel}<div className="sehrklein">{kurzDatum(l.datum)}{l.gewicht !== 1 ? ` · ×${zahlText(l.gewicht)}` : ''}{l.halbjahr !== hj ? ` · ${l.halbjahr}. HJ` : ''}{l.art === 'help' ? ` · ${e?.versuche?.length ? `${versucheAnzahl(e.versuche.length)}: ${versucheText(e)}` : 'nicht angetreten'}${e?.heft ? ' · Heft' : ''}${e?.reflexion ? ' · Reflexion' : ''}` : ''}</div></div>
                 {!e ? <span className="n-leer">·</span> : e.status !== 'gewertet' ? <StatusMarke e={e} regeln={regeln} gross />
                   : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><StatusMarke e={e} regeln={regeln} /><Note wert={q.wirksamerWert(e, l, lg)} regeln={regeln} markiert={e.ueberschreibung != null} /></span>}
               </div>

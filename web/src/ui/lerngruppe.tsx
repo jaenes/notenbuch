@@ -33,6 +33,7 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
         <h1>{lg.symbol && <span className="lg-symbol">{lg.symbol}</span>}{lg.name}{lg.fach ? ` · ${lg.fach}` : ''}</h1>
         <Menue knopf="＋" eintraege={[
           ['📝 Leistung / Klassenarbeit', () => oeffnen(<LeistungFormular lg={lg} hj={hj} />)],
+          ...(lg.skala === 'note1bis6' ? [['🎯 HeLP-Plan (Könnensnachweise)', () => oeffnen(<LeistungFormular lg={lg} hj={hj} art="help" />)] as [string, () => void]] : []),
           ['👤 Schüler hinzufügen', () => oeffnen(<SchuelerHinzufuegen lg={lg} />)],
           ...(lg.prozessnoten ? [['⬇︎ Prozessnoten aus HeLP Desk (JSON) …', () => oeffnen(<DateiImport lg={lg} hj={hj} art="helpdesk" />)] as [string, () => void]] : []),
           ['⬇︎ Ergebnisse aus Correcto / CSV …', () => oeffnen(<DateiImport lg={lg} hj={hj} art="csv" />)],

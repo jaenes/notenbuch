@@ -2,6 +2,7 @@ import type { Notenskala } from '../kern/notenformat'
 import type { Notenschluessel, Rundung } from '../kern/schluessel'
 import type { VorlageStufe } from '../kern/vorlagen'
 import type { RasterDef, RasterTeam, RasterWahl } from '../kern/raster'
+import type { HelpVersuch } from '../kern/help'
 import type { Eintragsstatus } from '../kern/rechner'
 import type { Ferien } from '../kern/schultage'
 
@@ -79,7 +80,7 @@ export interface Kategorie extends Basis {
   sortierung: number
 }
 
-export type Leistungsart = 'note' | 'punkte' | 'raster'
+export type Leistungsart = 'note' | 'punkte' | 'raster' | 'help'
 
 export interface Leistung extends Basis {
   typ: 'leistung'
@@ -101,6 +102,8 @@ export interface Leistung extends Basis {
   weitereRaster?: RasterDef[]
   /** Teams: Teamkriterien einmal für alle, Einzelkriterien je Schüler */
   teams?: RasterTeam[]
+  /** HeLP-Plan beendet: Wer nie angetreten ist, bekommt jetzt die 6 */
+  helpAbgeschlossen?: boolean
   quelle: string
   notiz: string
 }
@@ -121,6 +124,11 @@ export interface Eintrag extends Basis {
   rasterPunkte?: (number | null)[]
   /** welches Raster der Spalte (fehlt = 0, das Standardraster) */
   rasterNr?: number
+  /** HeLP-Plan: alle Könnensnachweise in Reihenfolge */
+  versuche?: HelpVersuch[]
+  /** HeLP-Plan: Heftführung bzw. Reflexion erbracht (je eine halbe Note besser) */
+  heft?: boolean
+  reflexion?: boolean
   kommentar: string
 }
 

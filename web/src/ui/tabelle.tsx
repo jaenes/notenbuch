@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { useDaten } from '../daten/store'
-import type { Kategorie, Leistung, Lerngruppe, Schueler } from '../daten/modell'
+import type { Eintrag, Kategorie, Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Avatar, Note, useBlatt } from './basis'
 import { zahlText } from '../kern/notenformat'
 import { kurzDatum } from '../kern/notenschluss'
 import type { Ergebnis } from '../kern/rechner'
 import { EintragBlatt } from './eintrag'
-import { LeistungFormular, GewichtBlatt } from './leistung'
+import { LeistungDetail, LeistungFormular, GewichtBlatt } from './leistung'
 import { LeistungSpiegel, SpiegelBlatt } from './notenspiegel'
 import { SchuelerDetail } from './schueler'
 import { SchuelerHinzufuegen } from './formulare'
+import { helpStand, versucheText } from '../kern/help'
 import { StatusMarke } from './statusmarke'
 
 type HJ = 1 | 2
@@ -45,6 +46,13 @@ function useOffen(lgId: string, aktuell: HJ): [Set<HJ>, (h: HJ) => void] {
     try { localStorage.setItem(schluessel, [...neu].join(',')) } catch { /* privat */ }
   }
   return [offen, umschalten]
+}
+
+/** Letztes Niveau und Zahl der Versuche unter der Note */
+function HelpKurz({ e }: { e: Eintrag }) {
+  const st = helpStand(e)
+  const letzter = e.versuche![e.versuche!.length - 1]
+  return <span className="sehrklein" title={versucheText(e)}>{st.offen ? `${letzter.niveau} …` : st.bestes ? `${st.bestes} ✓` : `${letzter.niveau} ✗`} · {st.anzahl}×</span>
 }
 
 export function Tabelle({ lg, aktuell }: { lg: Lerngruppe; aktuell: HJ }) {
@@ -107,8 +115,8 @@ export function Tabelle({ lg, aktuell }: { lg: Lerngruppe; aktuell: HJ }) {
           <th key={l.id} className={kl(sp)}>
             <div className={'kopfzelle' + (l.geplant ? ' geplant' : '')}>
               {l.geplant && <span className="sehrklein" style={{ color: 'var(--orange)', fontWeight: 600 }}>geplant</span>}
-              <button className="link t kopf-link" title="Notenspiegel" onClick={() => oeffnen(<LeistungSpiegel id={l.id} />)}>{l.titel}</button>
-              <span className="sehrklein">{kurzDatum(l.datum)}{l.art === 'punkte' ? ` · /${zahlText(l.maxPunkte)}` : ''}</span>
+              <button className="link t kopf-link" title={l.art === 'help' ? 'Plan öffnen' : 'Notenspiegel'} onClick={() => oeffnen(l.art === 'help' ? <LeistungDetail id={l.id} /> : <LeistungSpiegel id={l.id} />)}>{l.titel}</button>
+              <span className="sehrklein">{kurzDatum(l.datum)}{l.art === 'punkte' ? ` · /${zahlText(l.maxPunkte)}` : ''}{l.art === 'help' ? (l.helpAbgeschlossen ? ' · 🔒' : ' · läuft') : ''}</span>
               <button className="gewicht-chip" title="Gewicht ändern" onClick={() => oeffnen(<GewichtBlatt id={l.id} />)}>×{zahlText(l.gewicht)}</button>
               {!l.kategorieId && <span className="sehrklein" style={{ color: 'var(--rot)' }}>ohne Kategorie</span>}
             </div>
@@ -158,7 +166,7 @@ export function Tabelle({ lg, aktuell }: { lg: Lerngruppe; aktuell: HJ }) {
     switch (sp.art) {
       case 'leistung': {
         const l = sp.l
-        const ein = q.eintrag(l.id, s.id)
+        const ein = q.eintragZaehlend(l, s.id)
         let inhalt
         if (!ein) inhalt = <span className="n-leer">{l.geplant ? '' : '·'}</span>
         else if (ein.status !== 'gewertet') inhalt = <StatusMarke e={ein} regeln={regeln} gross />
@@ -167,6 +175,7 @@ export function Tabelle({ lg, aktuell }: { lg: Lerngruppe; aktuell: HJ }) {
             <StatusMarke e={ein} regeln={regeln} />
             <Note wert={q.wirksamerWert(ein, l, lg)} regeln={regeln} markiert={ein.ueberschreibung != null} />
             {l.art === 'punkte' && ein.punkte != null && <span className="sehrklein">{zahlText(ein.punkte)} P</span>}
+            {l.art === 'help' && !!ein.versuche?.length && <HelpKurz e={ein} />}
             {ein.kommentar && <span style={{ position: 'absolute', top: 4, right: 6, fontSize: 8 }} aria-label="Kommentar">💬</span>}
           </>
         )

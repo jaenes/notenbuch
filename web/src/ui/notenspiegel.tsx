@@ -91,14 +91,14 @@ export function LeistungSpiegel({ id }: { id: string }) {
   const lg = q.get<Lerngruppe>(l?.lerngruppeId)
   if (!l || !lg) return <Blatt titel="–"><p>Gelöscht.</p></Blatt>
   const regeln = q.regeln(lg)
-  const ein = q.eintraegeVon(l.id)
+  const ein = q.eintraegeZaehlend(l)
   const zaehlende = ein.filter((e) => zaehlt(e.status))
   const werte = zaehlende.map((e) => q.wirksamerWert(e, l, lg)).filter((w): w is number => w != null)
   const punkte = l.art === 'punkte' ? ein.filter((e) => e.status === 'gewertet').map((e) => e.punkte).filter((p): p is number => p != null) : []
   const anzahl = (st: string) => ein.filter((e) => e.status === st).length
   const entsch = anzahl('fehlt'), nf = anzahl('nichtGewertet'), nf6 = anzahl('unentschuldigt')
   const nt = ein.filter((e) => e.status === 'gewertet' && e.nachtermin).length
-  const ohne = q.schueler(lg.id).length - ein.length
+  const ohne = q.schueler(lg.id).length - ein.length + (l.art === 'help' ? zaehlende.length - werte.length : 0)
   const kuerzel = statusKurz('unentschuldigt', regeln.skala)
   const pSchnitt = punkte.length ? punkte.reduce((a, b) => a + b, 0) / punkte.length : undefined
   return (

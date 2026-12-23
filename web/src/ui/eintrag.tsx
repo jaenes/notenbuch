@@ -4,6 +4,7 @@ import type { Eintrag, Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Avatar, Blatt, Gruppe, Note, NotenFeld, Schalter, Schnellwahl, Segment, ZahlFeld, Zeile, useBlatt } from './basis'
 import { dezimal, zahlText } from '../kern/notenformat'
 import { statusKurz, type Eintragsstatus } from '../kern/rechner'
+import { HelpEintrag } from './help'
 import { RasterEintrag } from './teams'
 
 /** Legt den Eintrag beim ersten Ändern an und entfernt ihn wieder, wenn er komplett leer wird. */
@@ -21,6 +22,7 @@ export function eintragSetzen(leistungId: string, schuelerId: string, aenderung:
     neu.nachtermin = undefined
   }
   const leer = neu.status === 'gewertet' && neu.wert == null && neu.punkte == null && neu.ueberschreibung == null && !neu.kommentar && !neu.rasterWahl?.some((w) => w != null) && !neu.rasterNr
+    && !neu.versuche?.length && !neu.heft && !neu.reflexion
   if (alt && leer) store.loeschen(alt.id)
   else if (alt) store.aendern(alt, aenderung)
   else if (!leer) {
@@ -79,13 +81,13 @@ export function EintragEditor({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Sc
   const berechnet = e ? q.berechneterWert(e, l, lg) : undefined
   return (
     <>
-      <Gruppe unter={STATUS_HILFE[status](statusKurz('unentschuldigt', regeln.skala))}>
+      <Gruppe unter={l.art === 'help' && status === 'fehlt' ? 'Entschuldigt: Der Plan zählt für diesen Schüler nicht, bis du wieder auf „Bewerten“ stellst.' : STATUS_HILFE[status](statusKurz('unentschuldigt', regeln.skala))}>
         <div style={{ padding: 10 }}>
           <Segment breit wert={status} setze={(st: Eintragsstatus) => setze({ status: st, nachtermin: undefined })}
-            werte={[['gewertet', 'Note'], ['fehlt', 'Entschuldigt'], ['unentschuldigt', statusKurz('unentschuldigt', regeln.skala)], ['nichtGewertet', 'NF']]} />
+            werte={[['gewertet', l.art === 'help' ? 'Bewerten' : 'Note'], ['fehlt', 'Entschuldigt'], ['unentschuldigt', statusKurz('unentschuldigt', regeln.skala)], ['nichtGewertet', 'NF']]} />
         </div>
       </Gruppe>
-      {status === 'fehlt' && (
+      {status === 'fehlt' && l.art !== 'help' && (
         <Gruppe titel="Nachtermin">
           {!ntModus && <div className="zeile"><button className="knopf primaer" onClick={() => setNtModus(true)}>
             {l.art === 'punkte' ? 'Punkte' : l.art === 'raster' ? 'Bewertung' : 'Note'} aus dem Nachtermin eintragen</button></div>}
@@ -97,7 +99,7 @@ export function EintragEditor({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Sc
           <Schalter label="Note aus dem Nachtermin" wert setze={(an) => !an && setze({ nachtermin: undefined })} />
         </Gruppe>
       )}
-      {zeigeNote && l.art === 'raster' && l.raster ? (
+      {l.art === 'help' ? (status === 'gewertet' && <HelpEintrag l={l} lg={lg} s={s} />) : zeigeNote && l.art === 'raster' && l.raster ? (
         <RasterEintrag l={l} lg={lg} s={s} nachtermin={status === 'fehlt'} fertig={() => setNtModus(false)} />
       ) : zeigeNote && (l.art === 'note' ? (
         <Gruppe titel={status === 'fehlt' ? 'Note aus dem Nachtermin' : 'Note'}>
