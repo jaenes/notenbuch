@@ -15,6 +15,7 @@ import { UebernahmeWaechter } from './ui/uebernahme'
 import { KiBlatt, KiWaechter } from './ui/ki'
 import { InstallierenKnopf } from './ui/installieren'
 import { SymbolBild, WerkzeugBild } from './ui/symbol'
+import { DesignBlatt, DesignZier } from './ui/design'
 import { StartBlatt, Startanimation } from './ui/start'
 import { beispieldatenAnlegen } from './daten/beispiel'
 
@@ -132,7 +133,7 @@ function Seitenleiste({ route }: { route: Route }) {
   const aktivLg = route.seite === 'lg' ? route.id : null
   const breit = useBreit()
   return (
-    <nav className="seitenleiste" aria-label="Lerngruppen">
+    <nav className="seitenleiste sl-flaeche" aria-label="Lerngruppen">
       <div className="sl-titel">
         <h2><span className="logo" aria-hidden>N</span>Notenbuch</h2>
         <button className="symbol" aria-label="Neues Schuljahr" title="Neues Schuljahr" onClick={() => oeffnen(<SchuljahrFormular />)}>＋</button>
@@ -189,9 +190,11 @@ function Seitenleiste({ route }: { route: Route }) {
           <p><button className="knopf" onClick={() => geheZu({ seite: 'lg', id: beispieldatenAnlegen() })}>Beispieldaten ausprobieren</button></p>
         </div>
       )}
+      <button className="sl-eintrag" onClick={() => oeffnen(<DesignBlatt />)}><WerkzeugBild art="pinsel" /> Design</button>
       <button className="sl-eintrag" onClick={() => oeffnen(<StartBlatt />)}><WerkzeugBild art="start" /> Startspruch</button>
       <InstallierenKnopf />
       <VersionZeile />
+      <DesignZier />
     </nav>
   )
 }

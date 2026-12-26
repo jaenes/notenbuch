@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { waehleSpruch, type SpruchArt } from '../kern/sprueche'
+import { DesignZier } from './design'
 import { Blatt, Gruppe, Zeile, useBlatt } from './basis'
 
 const ART = 'startspruch'
@@ -46,7 +47,7 @@ function Vorhang({ spruch, fertig }: { spruch: string; fertig: () => void }) {
     return () => clearTimeout(t)
   }, [geht])
   return createPortal(
-    <div className={'start' + (geht ? ' geht' : '')} onClick={() => setGeht(true)}>
+    <div className={'start sl-flaeche' + (geht ? ' geht' : '')} onClick={() => setGeht(true)}>
       <svg className="start-logo" viewBox="0 0 96 96" aria-hidden>
         <rect className="start-heft" x="14" y="10" width="68" height="76" rx="12" />
         <path className="start-ringe" d="M8 26h12M8 42h12M8 58h12M8 74h12" />
@@ -54,6 +55,7 @@ function Vorhang({ spruch, fertig }: { spruch: string; fertig: () => void }) {
       </svg>
       <p className="start-spruch">{spruch}</p>
       <span className="start-hinweis">Tippen zum Überspringen</span>
+      <DesignZier />
     </div>,
     document.body,
   )

@@ -49,6 +49,7 @@ const GRAFIK: Record<string, [name: string, bild: ReactNode]> = {
 
 /** Bilder für die Werkzeuge in der Seitenleiste */
 const WERKZEUG = {
+  pinsel: <>{L('M20 3.5L11 13')}{F('M10.5 12.5c2 0 3.5 1.5 3.5 3.5 0 3-2.5 4.5-5.5 4.5-1.8 0-3.5-.5-4.5-1.5 1.5-.5 2-1.5 2.3-3 .3-2 2-3.5 4.2-3.5z')}</>,
   kalender: <>{F('M4 6.5h16V10H4z')}{L('M5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.5 5zM8 3v4M16 3v4M4 10h16')}{punkt(8.5, 14.5)}{punkt(12, 14.5)}</>,
   funken: <>{F('M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9z')}{L('M18.5 3v4M16.5 5h4M19 16v4M17 18h4')}</>,
   lineal: <>{F('M3.5 16.5l13-13 4 4-13 13z')}{L('M7 13l2 2M10 10l1.3 1.3M13 7l2 2')}</>,
