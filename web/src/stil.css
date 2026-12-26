@@ -517,3 +517,10 @@ table.orga .kopfzelle .t { display: block; white-space: normal; overflow: visibl
 .sl-eintrag.sl-fach { width: calc(100% - 28px); }
 @media (max-width: 480px) { .kopf .segment button { padding-left: 4px; padding-right: 4px; font-size: 12.5px; flex: 1 1 auto; } }
 table.orga .zelle { width: 100%; }
+
+/* Namen filtern und sortieren */
+.namen-leiste { display: flex; align-items: center; gap: 8px; width: 100%; }
+.namen-suche { position: relative; flex: 1 1 120px; min-width: 0; max-width: 320px; margin-right: auto; }
+.namen-suche input.feld { width: 100%; box-sizing: border-box; padding-right: 32px; font-size: 16px; }
+.namen-suche button { position: absolute; right: 2px; top: 0; bottom: 0; width: 30px; border: 0; background: none; color: var(--text2); }
+@media (max-width: 480px) { .namen-nach { display: none; } .kopf .namen-leiste .segment button { flex: 0 0 auto; padding: 5px 8px; } }

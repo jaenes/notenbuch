@@ -7,6 +7,8 @@ import { statusKurz, type Eintragsstatus } from '../kern/rechner'
 import { zusaetzeVon } from '../kern/help'
 import { HelpEintrag } from './help'
 import { RasterEintrag } from './teams'
+import { geordnet } from '../kern/namen'
+import { useOrdnung } from './namen'
 
 /** Legt den Eintrag beim ersten Ändern an und entfernt ihn wieder, wenn er komplett leer wird. */
 export function eintragSetzen(leistungId: string, schuelerId: string, aenderung: Partial<Eintrag>) {
@@ -36,11 +38,12 @@ export function EintragBlatt({ leistungId, schuelerId }: { leistungId: string; s
   const q = useDaten()
   const { schliessen } = useBlatt()
   const [sid, setSid] = useState(schuelerId)
+  const ordnung = useOrdnung()
   const l = q.get<Leistung>(leistungId)
   const lg = q.get<Lerngruppe>(l?.lerngruppeId)
   const s = q.get<Schueler>(sid)
   if (!l || !lg || !s) return <Blatt titel="–"><p>Nicht gefunden.</p></Blatt>
-  const liste = q.schueler(lg.id)
+  const liste = geordnet(q.schueler(lg.id), ordnung)
   const i = liste.findIndex((x) => x.id === sid)
   const vor = liste[i - 1]
   const nach = liste[i + 1]

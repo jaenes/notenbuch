@@ -6,17 +6,21 @@ import { ORGA_VORSCHLAEGE, orgaHaken } from '../daten/klasse'
 import { Avatar, Blatt, Gruppe, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
 import { heuteISO, kurzDatum } from '../kern/notenschluss'
 import { SchuelerDetail } from './schueler'
+import { geordnet, namePasst } from '../kern/namen'
+import { useOrdnung } from './namen'
 
 function spalteAnlegen(q: ReturnType<typeof useDaten>, lg: Lerngruppe, titel: string) {
   const spalten = q.orgaSpalten(lg)
   return store.anlegen<OrgaSpalte>({ typ: 'orgaspalte', klasseId: q.klasseId(lg), titel, sortierung: Math.max(-1, ...spalten.map((s) => s.sortierung)) + 1 })
 }
 
-export function OrgaTab({ lg }: { lg: Lerngruppe }) {
+export function OrgaTab({ lg, suche }: { lg: Lerngruppe; suche: string }) {
+  const ordnung = useOrdnung()
   const q = useDaten()
   const { oeffnen } = useBlatt()
   const spalten = q.orgaSpalten(lg)
   const liste = q.klassenliste(lg)
+  const sichtbar = geordnet(liste, ordnung).filter((x) => namePasst(x, suche))
   const heute = heuteISO()
   const neu = (titel = '') => { const s = spalteAnlegen(q, lg, titel || 'Neue Liste'); if (!titel) oeffnen(<OrgaBlatt id={s.id} lgId={lg.id} neu />) }
   const frei = ORGA_VORSCHLAEGE.filter((t) => !spalten.some((s) => s.titel === t))
@@ -30,7 +34,7 @@ export function OrgaTab({ lg }: { lg: Lerngruppe }) {
     <div className="tabelle-wrap">
       <table className="noten orga">
         <thead><tr>
-          <th className="namen" style={{ minWidth: 150, padding: '0 10px 8px' }}><span className="sehrklein">{liste.length} Schüler</span></th>
+          <th className="namen" style={{ minWidth: 150, padding: '0 10px 8px' }}><span className="sehrklein">{sichtbar.length < liste.length ? `${sichtbar.length} von ${liste.length}` : liste.length} Schüler</span></th>
           {spalten.map((s) => {
             const n = liste.filter((x) => q.orgaEintrag(s.id, q.person(x))?.erledigt).length
             const spaet = s.frist && s.frist < heute && n < liste.length
@@ -45,13 +49,13 @@ export function OrgaTab({ lg }: { lg: Lerngruppe }) {
           <th><button className="kopfzelle kopf-link" aria-label="Neue Orga-Spalte" onClick={() => neu()}><span style={{ fontSize: 20, color: 'var(--akzent)' }}>＋</span><span className="sehrklein">Spalte</span></button></th>
         </tr></thead>
         <tbody>
-          {liste.map((x) => {
+          {sichtbar.map((x) => {
             const person = q.person(x)
             return (
               <tr key={person}>
                 <td className="namen"><button className="namenszelle" onClick={() => oeffnen(<SchuelerDetail id={x.id} hj={q.halbjahrVon(lg)} />)}>
                   <Avatar s={x} groesse={30} />
-                  <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{x.nachname}</strong><span className="sehrklein" style={{ whiteSpace: 'nowrap' }}>{x.vorname}</span></span>
+                  <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? x.vorname : x.nachname}</strong><span className="sehrklein" style={{ whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? x.nachname : x.vorname}</span></span>
                 </button></td>
                 {spalten.map((s) => {
                   const an = !!q.orgaEintrag(s.id, person)?.erledigt

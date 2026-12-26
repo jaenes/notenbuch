@@ -12,6 +12,7 @@ import { LerngruppeFormular, SchuelerHinzufuegen } from './formulare'
 import { OrgaTab } from './orga'
 import { DateiImport } from './importe'
 import { KiBlatt } from './ki'
+import { NamenLeiste } from './namen'
 
 type Tab = 'tabelle' | 'schueler' | 'anstehend' | 'gewichtung' | 'orga'
 
@@ -20,6 +21,8 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
   const lg = q.get<Lerngruppe>(id)
   const { oeffnen } = useBlatt()
   const [tab, setTab] = useState<Tab>('tabelle')
+  const [filter, setFilter] = useState({ id, text: '' })
+  const suche = filter.id === id ? filter.text : ''
   const hj = lg ? q.halbjahrVon(lg) : 1
 
   if (!lg) {
@@ -54,13 +57,14 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
             ['tabelle', 'Notenbuch'], ['schueler', 'Schüler'], ['anstehend', 'Anstehend'], ['gewichtung', 'Gewichtung'], ...(leitet ? [['orga', 'Orga'] as [Tab, string]] : []),
           ]} />
         </div>
+        {(zeige === 'tabelle' || zeige === 'schueler' || zeige === 'orga') && <NamenLeiste suche={suche} setze={(text) => setFilter({ id, text })} />}
       </div>
       <div className="inhalt">
-        {zeige === 'tabelle' && <Tabelle lg={lg} aktuell={hj} />}
-        {zeige === 'schueler' && <SchuelerListe lg={lg} aktuell={hj} />}
+        {zeige === 'tabelle' && <Tabelle lg={lg} aktuell={hj} suche={suche} />}
+        {zeige === 'schueler' && <SchuelerListe lg={lg} aktuell={hj} suche={suche} />}
         {zeige === 'anstehend' && <AnstehendTab lg={lg} aktuell={hj} />}
         {zeige === 'gewichtung' && <Gewichtung lg={lg} />}
-        {zeige === 'orga' && <OrgaTab lg={lg} />}
+        {zeige === 'orga' && <OrgaTab lg={lg} suche={suche} />}
       </div>
     </>
   )

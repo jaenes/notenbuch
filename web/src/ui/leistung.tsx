@@ -16,6 +16,8 @@ import type { RasterDef } from '../kern/raster'
 import { StatusMarke } from './statusmarke'
 import { statusKurz, zaehlt, type Eintragsstatus } from '../kern/rechner'
 import { SpiegelTabelle } from './notenspiegel'
+import { geordnet } from '../kern/namen'
+import { useOrdnung } from './namen'
 
 // ---------- Gewicht schnell ändern ----------
 
@@ -51,6 +53,7 @@ export function GewichtBlatt({ id }: { id: string }) {
 // ---------- Leistung: alle Schüler auf einmal erfassen ----------
 
 export function LeistungDetail({ id }: { id: string }) {
+  const ordnung = useOrdnung()
   const q = useDaten()
   const { oeffnen, schliessen } = useBlatt()
   const l = q.get<Leistung>(id)
@@ -80,7 +83,7 @@ export function LeistungDetail({ id }: { id: string }) {
       {l.art !== 'help' && <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : l.art === 'raster' ? 'Bewerten' : 'Noten erfassen'}
         unter={l.art === 'raster' ? 'Schüler antippen und die Stufen je Kriterium anklicken. Fehlen (entschuldigt, NF6/NF00, NF) stellst du dort oben ein.' : l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'
           : 'Eingabe wie „2+“, „2-“, „2,3“, „1-2“ bzw. Notenpunkte. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'}>
-        {q.schueler(lg.id).map((s) => <ErfassungsZeile key={s.id} l={l} lg={lg} s={s} />)}
+        {geordnet(q.schueler(lg.id), ordnung).map((s) => <ErfassungsZeile key={s.id} l={l} lg={lg} s={s} />)}
       </Gruppe>}
       {l.art === 'punkte' && (
         <Gruppe titel="Notenschlüssel">

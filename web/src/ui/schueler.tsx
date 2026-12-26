@@ -10,15 +10,20 @@ import { personAendern } from '../daten/klasse'
 import { SchuelerHinzufuegen } from './formulare'
 import { versucheAnzahl, versucheText, zusaetzeVon } from '../kern/help'
 import { StatusMarke } from './statusmarke'
+import { geordnet, namePasst } from '../kern/namen'
+import { useOrdnung } from './namen'
 
-export function SchuelerListe({ lg, aktuell }: { lg: Lerngruppe; aktuell: 1 | 2 }) {
+export function SchuelerListe({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: 1 | 2; suche: string }) {
+  const ordnung = useOrdnung()
   const q = useDaten()
   const { oeffnen } = useBlatt()
   const regeln = q.regeln(lg)
+  const liste = geordnet(q.schueler(lg.id), ordnung).filter((s) => namePasst(s, suche))
   return (
     <div className="seite">
       <Gruppe>
-        {q.schueler(lg.id).map((s) => {
+        {!liste.length && suche && <div className="zeile"><span className="klein">Kein Name passt zu „{suche}“.</span></div>}
+        {liste.map((s) => {
           const e = q.ergebnis(lg, s, aktuell)
           const e1 = q.ergebnis(lg, s, 1)
           return (

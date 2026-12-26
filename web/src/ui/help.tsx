@@ -5,6 +5,8 @@ import { HELP_ZEICHEN, NIVEAUS, NIVEAU_NOTE, ZUSAETZE, helpStand, versucheAnzahl
 import { heuteISO, kurzDatum } from '../kern/notenschluss'
 import { EintragBlatt, eintragSetzen } from './eintrag'
 import { StatusMarke } from './statusmarke'
+import { geordnet } from '../kern/namen'
+import { useOrdnung } from './namen'
 
 const REGELN = 'A = 4, B = 3, C = 2. Jeder Zusatz verbessert eine bestandene Note um einen Schritt: 4 → 4+ (3,7) → 3- (3,3) → 3. Mehr als eine Notenstufe geht nicht, also zählen höchstens drei Zusätze. Angetreten, aber nichts bestanden = 5. Nie angetreten = 6, sobald der Plan abgeschlossen ist.'
 
@@ -57,10 +59,11 @@ function VersuchMarken({ versuche }: { versuche: HelpVersuch[] }) {
 
 /** Alle Schüler eines Plans auf einen Blick */
 export function HelpPlan({ l, lg }: { l: Leistung; lg: Lerngruppe }) {
+  const ordnung = useOrdnung()
   const q = useDaten()
   const { oeffnen } = useBlatt()
   const regeln = q.regeln(lg)
-  const schueler = q.schueler(lg.id)
+  const schueler = geordnet(q.schueler(lg.id), ordnung)
   const ohneKN = schueler.filter((s) => {
     const e = q.eintrag(l.id, s.id)
     return !e || (e.status === 'gewertet' && !e.versuche?.length && e.ueberschreibung == null)

@@ -12,6 +12,8 @@ import { SchuelerDetail } from './schueler'
 import { SchuelerHinzufuegen } from './formulare'
 import { helpStand, versucheText } from '../kern/help'
 import { StatusMarke } from './statusmarke'
+import { geordnet, namePasst } from '../kern/namen'
+import { useOrdnung } from './namen'
 
 type HJ = 1 | 2
 type Spalte = (
@@ -55,12 +57,15 @@ function HelpKurz({ e }: { e: Eintrag }) {
   return <span className="sehrklein" title={versucheText(e)}>{st.offen ? `${letzter.niveau} …` : st.bestes ? `${st.bestes} ✓` : `${letzter.niveau} ✗`} · {st.anzahl}×</span>
 }
 
-export function Tabelle({ lg, aktuell }: { lg: Lerngruppe; aktuell: HJ }) {
+export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; suche: string }) {
   const q = useDaten()
   const { oeffnen } = useBlatt()
   const [offen, umschalten] = useOffen(lg.id, aktuell)
   const regeln = q.regeln(lg)
+  const ordnung = useOrdnung()
+  // Schnitte und Notenspiegel gelten immer für alle, der Filter blendet nur Zeilen aus
   const schueler = q.schueler(lg.id)
+  const sichtbar = geordnet(schueler, ordnung).filter((s) => namePasst(s, suche))
   const kats = q.kategorien(lg.id)
   const summe = kats.reduce((s, k) => s + k.gewicht, 0)
 
@@ -207,7 +212,7 @@ export function Tabelle({ lg, aktuell }: { lg: Lerngruppe; aktuell: HJ }) {
         <thead>
           <tr className="hj-zeile">
             <th className="namen" rowSpan={2} style={{ minWidth: 150, textAlign: 'left', padding: '0 10px 8px', verticalAlign: 'bottom' }}>
-              <span className="sehrklein">{schueler.length} Schüler</span>
+              <span className="sehrklein">{sichtbar.length < schueler.length ? `${sichtbar.length} von ${schueler.length}` : schueler.length} Schüler</span>
             </th>
             {gruppen.map((g) => (
               <th key={g.hj} colSpan={g.spalten.length} className={'hj-kopf' + (g.hj === 2 ? ' hj-grenze' : '') + (offen.has(g.hj) ? ' offen' : '')}>
@@ -223,14 +228,14 @@ export function Tabelle({ lg, aktuell }: { lg: Lerngruppe; aktuell: HJ }) {
           <tr>{spalten.map(kopf)}</tr>
         </thead>
         <tbody>
-          {schueler.map((s) => (
+          {sichtbar.map((s) => (
             <tr key={s.id}>
               <td className="namen">
                 <button className="namenszelle" onClick={() => oeffnen(<SchuelerDetail id={s.id} hj={aktuell} />)}>
                   <Avatar s={s} groesse={30} />
                   <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                    <strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{s.nachname}</strong>
-                    <span className="sehrklein" style={{ whiteSpace: 'nowrap' }}>{s.vorname}{s.klasse && s.klasse !== lg.name && <span className="stammklasse"> · {s.klasse}</span>}
+                    <strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? s.vorname : s.nachname}</strong>
+                    <span className="sehrklein" style={{ whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? s.nachname : s.vorname}{s.klasse && s.klasse !== lg.name && <span className="stammklasse"> · {s.klasse}</span>}
                       {zuWenig[s.id] != null && <span className="zu-wenig" title={`Erst ${zuWenig[s.id]} von mindestens ${mindest} Noten im ${aktuell}. Halbjahr`}>⚠︎ {zuWenig[s.id]}/{mindest}</span>}
                     </span>
                   </span>
