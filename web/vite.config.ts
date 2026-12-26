@@ -41,6 +41,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['icon.svg'],
+      workbox: { globPatterns: ['**/*.{js,css,html,webp}'] },
       manifest: {
         name: 'Notenbuch',
         short_name: 'Notenbuch',

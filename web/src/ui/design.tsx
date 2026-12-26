@@ -5,15 +5,14 @@ const DESIGNS = [
   ['wildblumen', 'Wildblumen', 'Altrosa mit Gold'],
   ['eukalyptus', 'Eukalyptus', 'Creme mit Blättern'],
   ['lavendel', 'Lavendel', 'zartes Violett'],
-  ['schiefer', 'Schiefertafel', 'dunkel, mit Holzrahmen'],
-  ['carbon', 'Carbon', 'dunkel, mit roten Streifen'],
-  ['leder', 'Leder', 'Cognac mit Ziernaht'],
+  ['schiefer', 'Schiefertafel', 'dunkel, mit Kreideformeln'],
+  ['carbon', 'Carbon', 'schwarz, klar und reduziert'],
 ] as const
 type Design = (typeof DESIGNS)[number][0]
 
 const SCHLUESSEL = 'design' // wird auch in index.html gelesen, damit beim Öffnen nichts umspringt
 const LEISTE: Partial<Record<Design, string>> = {
-  wildblumen: '#cb8f97', eukalyptus: '#eae7da', lavendel: '#ded4f0', schiefer: '#2b4038', carbon: '#17181b', leder: '#6f3f23',
+  wildblumen: '#cb8f97', eukalyptus: '#eae7da', lavendel: '#ded4f0', schiefer: '#2c4a4a', carbon: '#141516',
 }
 const gueltig = (d: string | null | undefined): Design => DESIGNS.find(([k]) => k === d)?.[0] ?? 'standard'
 
@@ -68,7 +67,6 @@ const ZIER: Partial<Record<Design, ReactNode>> = {
   eukalyptus: <>{an(28, 154, <Zweig />, 'rotate(6)')}{an(72, 164, <Zweig />, 'rotate(-7) scale(.8)')}{an(120, 154, <Zweig />, 'rotate(4) scale(1.05)')}{an(166, 166, <Zweig />, 'rotate(9) scale(.75)')}
     {an(212, 154, <Zweig />, 'rotate(-5)')}{an(256, 162, <Zweig />, 'rotate(5) scale(.85)')}</>,
   lavendel: <>{[[16, 152], [46, 170], [76, 154], [108, 172], [140, 152], [172, 166], [202, 154], [232, 172], [264, 156]].map(([x, y]) => an(x, y, <Lavendel />, `scale(${y > 160 ? 1 : 1.15})`))}</>,
-  schiefer: <><path d="M24 128l46-60v60zM30 122h8v6M118 74c12 44 44 44 56 0M146 62v72M108 128h74M214 128V74l14 18 14-18v54M110 62l6 6M182 62l-6 6" /><circle cx="266" cy="82" r="13" /><path d="M253 82h26M254 112h24M254 120h24" /></>,
 }
 
 /** Verzierung; wiederholt sich in der Breite, passt also auf Handy und großen Bildschirm. */
