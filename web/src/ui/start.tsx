@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { waehleSpruch, type SpruchArt } from '../kern/sprueche'
 import { DesignZier } from './design'
-import { Blatt, Gruppe, Zeile, useBlatt } from './basis'
+import { Gruppe, Zeile } from './basis'
 
 const ART = 'startspruch'
 const ZULETZT = 'startspruch.zuletzt'
@@ -61,13 +61,12 @@ function Vorhang({ spruch, fertig }: { spruch: string; fertig: () => void }) {
   )
 }
 
-export function StartBlatt() {
-  const { schliessen } = useBlatt()
+export function StartWahl() {
   const [art, setArt] = useState(gewaehlt)
   const [probe, setProbe] = useState<string>()
   return (
-    <Blatt titel="Startspruch" links={<span />} rechts={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
-      <Gruppe unter="Erscheint kurz, wenn du die App öffnest. Tippen überspringt ihn. Die Auswahl gilt für dieses Gerät.">
+    <>
+      <Gruppe titel="Startspruch" unter="Erscheint kurz, wenn du die App öffnest. Tippen überspringt ihn.">
         {([['motivation', 'Motivierend'], ['sarkasmus', 'Sarkastisch'], ['gemischt', 'Gemischt'], ['aus', 'Aus']] as [SpruchArt, string][]).map(([w, name]) => (
           <label key={w} className="zeile klickbar"><span className="label">{name}</span>
             <input type="radio" name="startspruch" checked={art === w} onChange={() => { setArt(w); schreib(localStorage, ART, w) }} /></label>
@@ -75,6 +74,6 @@ export function StartBlatt() {
         {art !== 'aus' && <Zeile><button className="link" onClick={() => setProbe(neuerSpruch(art))}>Ansehen</button></Zeile>}
       </Gruppe>
       {probe && <Vorhang spruch={probe} fertig={() => setProbe(undefined)} />}
-    </Blatt>
+    </>
   )
 }

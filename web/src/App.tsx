@@ -13,20 +13,21 @@ import { UpdateKarte, VersionZeile } from './ui/update'
 import { RasterBlatt } from './ui/raster'
 import { UebernahmeWaechter } from './ui/uebernahme'
 import { KiBlatt, KiWaechter } from './ui/ki'
-import { InstallierenKnopf } from './ui/installieren'
-import { SymbolBild, WerkzeugBild } from './ui/symbol'
-import { DesignBlatt, DesignZier } from './ui/design'
-import { StartBlatt, Startanimation } from './ui/start'
+import { AppEinstellungen } from './ui/appeinstellungen'
+import { SymbolBild, WerkzeugBild, ersatzSymbol } from './ui/symbol'
+import { DesignZier } from './ui/design'
+import { Startanimation } from './ui/start'
 import { beispieldatenAnlegen } from './daten/beispiel'
 
 // Mini-Router über den Hash (funktioniert auf GitHub Pages ohne Server-Konfiguration)
-export type Route = { seite: 'start' } | { seite: 'anstehend' } | { seite: 'lg'; id: string } | { seite: 'sync' }
+export type Route = { seite: 'start' } | { seite: 'anstehend' } | { seite: 'lg'; id: string } | { seite: 'sync' } | { seite: 'app' }
 
 function leseRoute(): Route {
   const h = location.hash.replace(/^#\/?/, '')
   const [a, b] = h.split('/')
   if (a === 'lg' && b) return { seite: 'lg', id: b }
   if (a === 'anstehend') return { seite: 'anstehend' }
+  if (a === 'app') return { seite: 'app' }
   if (a === 'sync') return { seite: 'sync' }
   return { seite: 'start' }
 }
@@ -70,6 +71,7 @@ function Inhalt() {
         <main className="hauptbereich">
           {route.seite === 'lg' ? <LerngruppeSeite key={route.id} id={route.id} zurueck={!breit} />
             : route.seite === 'sync' ? <SyncSeite zurueck={!breit} />
+            : route.seite === 'app' ? <AppEinstellungen zurueck={!breit} />
             : <GesamtAnstehend zurueck={!breit && route.seite !== 'start'} />}
         </main>
       )}
@@ -136,6 +138,7 @@ function Seitenleiste({ route }: { route: Route }) {
     <nav className="seitenleiste sl-flaeche" aria-label="Lerngruppen">
       <div className="sl-titel">
         <h2><span className="logo" aria-hidden>N</span>Notenbuch</h2>
+        <button className={'symbol sl-zahnrad' + (route.seite === 'app' ? ' an' : '')} aria-label="App-Einstellungen" title="App-Einstellungen" onClick={() => geheZu({ seite: 'app' })}><WerkzeugBild art="zahnrad" /></button>
         <button className="symbol" aria-label="Neues Schuljahr" title="Neues Schuljahr" onClick={() => oeffnen(<SchuljahrFormular />)}>＋</button>
       </div>
       <button className={'sl-eintrag' + (route.seite === 'anstehend' ? ' aktiv' : '')} onClick={() => geheZu({ seite: 'anstehend' })}>
@@ -153,9 +156,7 @@ function Seitenleiste({ route }: { route: Route }) {
             <div key={'k' + fach[0].id} className="sl-klasse"><strong>{fach[0].name}</strong>{q.istKlassenlehrer(fach[0]) && <span className="klein">Klassenlehrer</span>}</div>
           )).flatMap((kopf, i) => [kopf, ...klassenGruppen(q, sj.id)[i].map((lg) => (
             <button key={lg.id} className={'sl-eintrag' + (aktivLg === lg.id ? ' aktiv' : '') + (kopf ? ' sl-fach' : '')} onClick={() => geheZu({ seite: 'lg', id: lg.id })}>
-              {lg.symbol
-                ? <SymbolBild symbol={lg.symbol} farbe={FARBEN[lg.farbe] ?? FARBEN.blau} groesse={30} />
-                : <span className="punkt" style={{ background: FARBEN[lg.farbe] ?? FARBEN.blau }} />}
+              <SymbolBild symbol={lg.symbol || ersatzSymbol(lg)} farbe={FARBEN[lg.farbe] ?? FARBEN.blau} groesse={30} />
               <span style={{ display: 'flex', flexDirection: 'column' }}>
                 <strong>{kopf ? lg.fach || 'ohne Fach' : lg.name}</strong>
                 {!kopf && (lg.fach || q.abteilung(lg) || q.istKlassenlehrer(lg)) && <span className="klein">{[lg.fach, q.abteilung(lg)?.name, q.istKlassenlehrer(lg) && 'Klassenlehrer'].filter(Boolean).join(' · ')}</span>}
@@ -190,9 +191,6 @@ function Seitenleiste({ route }: { route: Route }) {
           <p><button className="knopf" onClick={() => geheZu({ seite: 'lg', id: beispieldatenAnlegen() })}>Beispieldaten ausprobieren</button></p>
         </div>
       )}
-      <button className="sl-eintrag" onClick={() => oeffnen(<DesignBlatt />)}><WerkzeugBild art="pinsel" /> Design</button>
-      <button className="sl-eintrag" onClick={() => oeffnen(<StartBlatt />)}><WerkzeugBild art="start" /> Startspruch</button>
-      <InstallierenKnopf />
       <VersionZeile />
       <DesignZier />
     </nav>

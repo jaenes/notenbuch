@@ -7,7 +7,7 @@ const hoerer = new Set<() => void>()
 let ordnung: NamensOrdnung = 'nachname'
 try { if (localStorage.getItem(SCHLUESSEL) === 'vorname') ordnung = 'vorname' } catch { /* privat */ }
 
-function setzeOrdnung(o: NamensOrdnung) {
+export function setzeOrdnung(o: NamensOrdnung) {
   ordnung = o
   try { localStorage.setItem(SCHLUESSEL, o) } catch { /* privat */ }
   hoerer.forEach((f) => f())

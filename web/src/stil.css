@@ -651,3 +651,42 @@ table.orga .zelle { width: 100%; }
 .design-bild .zier { position: absolute; bottom: -34px; left: 0; }
 .design-bild .zier-schiefer { bottom: -8px; }
 .design-name { display: flex; flex-direction: column; padding: 9px 12px 11px; }
+
+/* =================== Kopf der Lerngruppe =================== */
+.kopf.lg-kopf { gap: 12px; padding-left: 18px; padding-right: 18px; padding-bottom: 0; position: relative; z-index: 5;
+  background: radial-gradient(120% 180% at 0 0, color-mix(in srgb, var(--fach) 20%, transparent), transparent 55%), var(--flaeche); }
+.lg-titel { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.lg-titel h1, .lg-titel .klein { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-titel h1 { font-size: 23px; line-height: 1.2; font-weight: 800; }
+.lg-kopf .faecher { width: auto; gap: 3px; padding: 3px; border-radius: 13px; background: color-mix(in srgb, var(--text3) 20%, transparent); }
+.lg-kopf .fach { border: 0; border-radius: 10px; background: none; padding: 5px 13px 5px 6px; font-weight: 600; color: var(--text2); }
+.lg-kopf .fach.an { background: var(--flaeche); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
+.lg-kopf .menue > .symbol { width: 40px; height: 40px; padding: 0; border-radius: 12px; background: var(--verlauf); color: #fff; box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--glut) 65%, transparent); }
+.menue-liste button { display: flex; align-items: center; gap: 11px; }
+.reiter { display: flex; gap: 4px; margin-left: -8px; }
+.reiter button { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px 10px; border: 0; background: none; color: var(--text2); font-size: 15px; font-weight: 600; border-radius: 10px 10px 0 0; box-shadow: inset 0 -3px 0 transparent; transition: color 0.15s, box-shadow 0.15s; }
+.reiter button:hover { color: var(--text); }
+.reiter button.an { color: var(--text); box-shadow: inset 0 -3px 0 var(--akzent); }
+.reiter .sl-werkzeug { width: 20px; height: 20px; color: inherit; }
+.reiter button.an .sl-werkzeug { color: var(--akzent); }
+.lg-kopf .namen-leiste { flex: 1 1 330px; width: auto; padding: 2px 0 6px; }
+.lg-kopf .namen-suche { margin-left: auto; margin-right: 0; max-width: 220px; }
+.lg-kopf .namen-suche input.feld { padding-top: 5px; padding-bottom: 5px; }
+.sl-titel h2 { margin-right: auto; }
+.sl-zahnrad { display: inline-flex; padding: 5px; }
+.sl-zahnrad.an { background: color-mix(in srgb, var(--akzent) 22%, transparent); }
+.kopf h1.mit-bild { display: flex; align-items: center; gap: 9px; }
+@media (max-width: 700px) {
+  .kopf.lg-kopf { gap: 9px; padding-left: 12px; padding-right: 12px; }
+  .lg-titel { flex: 1 1 0; }
+  .lg-titel h1 { font-size: 19px; }
+  .lg-kopf .faecher { order: 1; width: 100%; }
+  .lg-kopf .fach { flex: 1 1 auto; justify-content: center; }
+  .reiter { order: 2; width: 100%; margin: 0; gap: 0; }
+  .reiter button { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 5px 2px 8px; font-size: 11.5px; }
+  .reiter .sl-werkzeug { width: 23px; height: 23px; }
+  .lg-kopf .namen-leiste { order: 3; flex: 1 1 100%; padding: 0 0 8px; }
+  .lg-kopf .namen-suche { max-width: none; }
+}
+@media (max-width: 1500px) { .lg-kopf .namen-nach { display: none; } }
+input[type=radio] { accent-color: var(--akzent); }

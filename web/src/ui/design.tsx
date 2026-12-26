@@ -1,5 +1,4 @@
 import { useId, useSyncExternalStore, type ReactNode } from 'react'
-import { Blatt, useBlatt } from './basis'
 
 const DESIGNS = [
   ['standard', 'Standard', 'hell oder dunkel wie dein Gerät'],
@@ -86,11 +85,9 @@ function Zier({ design }: { design: Design }) {
 
 export const DesignZier = () => <Zier design={useDesign()} />
 
-export function DesignBlatt() {
-  const { schliessen } = useBlatt()
+export function DesignWahl() {
   const d = useDesign()
   return (
-    <Blatt titel="Design" links={<span />} rechts={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
       <div className="design-wahl" role="radiogroup" aria-label="Design">
         {DESIGNS.map(([k, name, info]) => (
           <button key={k} role="radio" aria-checked={d === k} className={'design-karte' + (d === k ? ' an' : '')} onClick={() => designWaehlen(k)}>
@@ -99,7 +96,5 @@ export function DesignBlatt() {
           </button>
         ))}
       </div>
-      <p className="klein" style={{ padding: '4px 4px 0' }}>Gilt sofort und nur für dieses Gerät.</p>
-    </Blatt>
   )
 }

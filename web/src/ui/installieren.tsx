@@ -1,8 +1,7 @@
 // Notenbuch als App mit eigenem Icon (Dock, Launchpad, Home-Bildschirm)
 
-import { WerkzeugBild } from './symbol'
 import { useSyncExternalStore } from 'react'
-import { Blatt, Gruppe, useBlatt, zeigeHinweis } from './basis'
+import { Blatt, Gruppe, Zeile, useBlatt, zeigeHinweis } from './basis'
 
 interface InstallEreignis extends Event { prompt: () => Promise<unknown>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 let ereignis: InstallEreignis | null = null
@@ -17,7 +16,7 @@ export function installationVorbereiten() {
 
 const laeuftAlsApp = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
-export function InstallierenKnopf() {
+export function InstallierenZeile() {
   const { oeffnen } = useBlatt()
   const e = useSyncExternalStore((h) => { hoerer.add(h); return () => { hoerer.delete(h) } }, () => ereignis)
   if (laeuftAlsApp()) return null
@@ -27,7 +26,7 @@ export function InstallierenKnopf() {
     await e.userChoice
     setze(null) // das Ereignis lässt sich nur einmal verwenden
   }
-  return <button className="sl-eintrag" onClick={klick}><WerkzeugBild art="laden" /> Als App installieren</button>
+  return <Zeile label="Als App installieren" onClick={klick}><span className="klein">›</span></Zeile>
 }
 
 function InstallHilfe() {
