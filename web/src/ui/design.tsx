@@ -7,12 +7,13 @@ const DESIGNS = [
   ['lavendel', 'Lavendel', 'zartes Violett'],
   ['schiefer', 'Schiefertafel', 'dunkel, mit Kreideformeln'],
   ['carbon', 'Carbon', 'schwarz, klar und reduziert'],
+  ['helpdesk', 'HeLP Desk', 'Schreibtisch mit Pink'],
 ] as const
 type Design = (typeof DESIGNS)[number][0]
 
 const SCHLUESSEL = 'design' // wird auch in index.html gelesen, damit beim Öffnen nichts umspringt
 const LEISTE: Partial<Record<Design, string>> = {
-  wildblumen: '#cb8f97', eukalyptus: '#eae7da', lavendel: '#ded4f0', schiefer: '#2c4a4a', carbon: '#141516',
+  wildblumen: '#cb8f97', eukalyptus: '#eae7da', lavendel: '#ded4f0', schiefer: '#2c4a4a', carbon: '#141516', helpdesk: '#ffffff',
 }
 const gueltig = (d: string | null | undefined): Design => DESIGNS.find(([k]) => k === d)?.[0] ?? 'standard'
 
@@ -72,6 +73,7 @@ const ZIER: Partial<Record<Design, ReactNode>> = {
 /** Verzierung; wiederholt sich in der Breite, passt also auf Handy und großen Bildschirm. */
 function Zier({ design }: { design: Design }) {
   const id = useId().replace(/:/g, '')
+  if (design === 'helpdesk') return <span className="zier zier-helpdesk" aria-hidden />
   if (!ZIER[design]) return null
   return (
     <svg className={`zier zier-${design}`} aria-hidden>
@@ -81,6 +83,9 @@ function Zier({ design }: { design: Design }) {
   )
 }
 
+/** „Notenbuch“; im Design HeLP Desk wird „buch“ zur Handschrift. */
+export const Schriftzug = () => <span className="schriftzug">Noten<span className="schwung">buch</span></span>
+
 export const DesignZier = () => <Zier design={useDesign()} />
 
 export function DesignWahl() {
@@ -89,7 +94,7 @@ export function DesignWahl() {
       <div className="design-wahl" role="radiogroup" aria-label="Design">
         {DESIGNS.map(([k, name, info]) => (
           <button key={k} role="radio" aria-checked={d === k} className={'design-karte' + (d === k ? ' an' : '')} onClick={() => designWaehlen(k)}>
-            <span className="design-bild sl-flaeche" data-design={k}><span className="design-titel">Notenbuch</span><Zier design={k} /></span>
+            <span className="design-bild sl-flaeche" data-design={k}><span className="design-titel"><Schriftzug /></span><Zier design={k} /></span>
             <span className="design-name"><strong>{name}</strong><span className="sehrklein">{info}</span></span>
           </button>
         ))}

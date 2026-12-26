@@ -15,7 +15,7 @@ import { UebernahmeWaechter } from './ui/uebernahme'
 import { KiBlatt, KiWaechter } from './ui/ki'
 import { AppEinstellungen } from './ui/appeinstellungen'
 import { SymbolBild, WerkzeugBild, ersatzSymbol } from './ui/symbol'
-import { DesignZier } from './ui/design'
+import { DesignZier, Schriftzug } from './ui/design'
 import { Startanimation } from './ui/start'
 import { beispieldatenAnlegen } from './daten/beispiel'
 
@@ -137,7 +137,7 @@ function Seitenleiste({ route }: { route: Route }) {
   return (
     <nav className="seitenleiste sl-flaeche" aria-label="Lerngruppen">
       <div className="sl-titel">
-        <h2><span className="logo" aria-hidden>N</span>Notenbuch</h2>
+        <h2><span className="logo" aria-hidden>N</span><Schriftzug /></h2>
         <button className={'symbol sl-zahnrad' + (route.seite === 'app' ? ' an' : '')} aria-label="App-Einstellungen" title="App-Einstellungen" onClick={() => geheZu({ seite: 'app' })}><WerkzeugBild art="zahnrad" /></button>
         <button className="symbol" aria-label="Neues Schuljahr" title="Neues Schuljahr" onClick={() => oeffnen(<SchuljahrFormular />)}>＋</button>
       </div>

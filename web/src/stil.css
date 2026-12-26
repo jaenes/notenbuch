@@ -614,6 +614,16 @@ table.orga .zelle { width: 100%; }
   --sl-text: #f5f6f7; --sl-text2: #b9bcc1; --sl-akzent: #dfe2e6; --sl-linie: rgba(255, 255, 255, 0.14);
   --sl-flaeche: #101112; --sl-flaeche2: #101112; --sl-verlauf: linear-gradient(#55595f, #3f4247); --sl-heft: #4a4e54; --sl-schleier: rgba(10, 10, 11, 0.3);
 }
+[data-design='helpdesk'] {
+  color-scheme: light; --glut: #fe0176; --bg: #eeeae3; --flaeche: #ffffff; --flaeche2: #faf8f4; --text: #1f1d26; --text2: #5f5b6c; --text3: #aaa5b0; --linie: #e4e0da;
+  --akzent: #c8005c; --akzent-hell: #ffe6f1; --verlauf: linear-gradient(135deg, #e4006b, #cc0060);
+  --verlauf-zart: linear-gradient(135deg, #ffe6f1, #fff5fa);
+  --gruen: #18743a; --teal: #096c78; --orange: #9e4d04; --rot: #b92b24; --gelb-hell: rgba(255, 204, 0, 0.18);
+  --schatten: 0 1px 1px rgba(60, 40, 20, 0.12), 0 4px 12px rgba(60, 40, 20, 0.1);
+  --sl-bg: radial-gradient(rgba(90, 70, 40, 0.07) 1px, transparent 1.2px) 0 0 / 7px 7px #eeeae3; --sl-text: #1f1d26; --sl-text2: #5f5b6c; --sl-akzent: #c8005c; --sl-linie: #e4e2ea;
+  --sl-flaeche: #ffffff; --sl-flaeche2: #faf8f4; --sl-verlauf: linear-gradient(135deg, #e4006b, #cc0060); --sl-heft: #fe0176;
+  --sl-zier: none; --sl-rahmen: 0 none transparent; --sl-versatz: 0px; --sl-innen: 0px; --sl-schleier: transparent;
+}
 /* Carbon: flach und reduziert, nur Grautöne */
 [data-design='carbon'] .sl-eintrag.aktiv { background: rgba(255, 255, 255, 0.11); box-shadow: inset 3px 0 0 #c9cdd2; backdrop-filter: blur(3px); }
 [data-design='carbon'] .sl-eintrag, [data-design='carbon'] .sl-eintrag.aktiv { border-radius: 6px; }
@@ -692,3 +702,21 @@ input[type=radio] { accent-color: var(--akzent); }
 .seitenleiste.sl-flaeche { background: linear-gradient(var(--sl-schleier), var(--sl-schleier)), var(--sl-bg); }
 [data-design='schiefer'] .start { background: radial-gradient(ellipse 60% 34% at 50% 50%, #2c4a4a 45%, transparent), radial-gradient(ellipse 34% 9% at 50% 96%, #2c4a4a 40%, transparent), var(--sl-bg); }
 .design-bild[data-design='schiefer'] { background: radial-gradient(ellipse 65% 20% at 50% 19%, #2c4a4a 55%, transparent), var(--sl-bg); background-size: auto, 300px; background-position: 0 0, -8px 34px; }
+/* =================== HeLP Desk: Papier auf dem Schreibtisch =================== */
+:root[data-design='helpdesk'] .seitenleiste.sl-flaeche { background: #fff; padding-bottom: 24px; }
+[data-design='helpdesk'] .hauptbereich { background: var(--sl-bg); }
+[data-design='helpdesk'] .sl-eintrag, [data-design='helpdesk'] .sl-eintrag.aktiv { border-radius: 8px; }
+[data-design='helpdesk'] .sl-eintrag.aktiv { background: #ffe6f1; color: #c8005c; box-shadow: none; }
+[data-design='helpdesk'] .sl-eintrag.aktiv .klein { color: #a3004b; }
+[data-design='helpdesk'] .gruppe > .karte { border: 0; border-radius: 4px; }
+:root[data-design='helpdesk'] .sl-titel .schriftzug, .design-bild[data-design='helpdesk'] .schriftzug { font-weight: 900; letter-spacing: -0.03em; white-space: nowrap; }
+:root[data-design='helpdesk'] .sl-titel .schwung, .design-bild[data-design='helpdesk'] .schwung { display: inline-block; width: 2.55em; height: 1.2em; margin: -0.35em 0 -0.2em 0.12em; vertical-align: baseline; overflow: hidden; text-indent: -20em; background: #fe0176;
+  -webkit-mask: url('./bilder/desk-buch.svg') center / contain no-repeat; mask: url('./bilder/desk-buch.svg') center / contain no-repeat; }
+[data-design='helpdesk'] .logo { border-radius: 8px; box-shadow: none; }
+.zier-helpdesk { background: url('./bilder/desk-tasse.svg') -44px -36px / 250px auto no-repeat, url('./bilder/desk-stift.svg') calc(100% - 3vw) calc(100% - 5vh) / min(440px, 60vw) auto no-repeat; }
+.seitenleiste > .zier-helpdesk { display: none; }
+.start .zier-helpdesk { inset: 0; height: 100%; z-index: -1; }
+.start:has(.zier-helpdesk) { isolation: isolate; padding-bottom: 32px; }
+.start:has(.zier-helpdesk) .start-hinweis { bottom: max(24px, env(safe-area-inset-bottom)); }
+.design-bild .zier-helpdesk { inset: 0; height: 100%; background-size: 88px auto, 104px auto; background-position: -26px 84px, calc(100% - 8px) 58px; }
+@media (max-width: 700px) { .start .zier-helpdesk { background-size: 170px auto, 60vw auto; } .start .zier-helpdesk { background-position: -40px -30px, calc(100% - 12px) calc(100% - 70px); } }
