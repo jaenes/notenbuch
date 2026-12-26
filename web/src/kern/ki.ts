@@ -99,7 +99,7 @@ function eintragLesen(r: Roh): KiEintrag {
   if (Array.isArray(r.zusaetze) && r.zusaetze.length) {
     e.zusaetze = []
     for (const z of r.zusaetze) {
-      const t = ZUSAETZE.find(([k, , n]) => k === normalisiert(text(z)) || normalisiert(n) === normalisiert(text(z)))
+      const t = ZUSAETZE.find(([k, , n]) => k === normalisiert(text(z)) || normalisiert(n) === normalisiert(text(z)) || (k === 'uebungsplattform' && normalisiert(text(z)) === 'bettermarks'))
       if (t) e.zusaetze.push(t[0])
       else fehler.push(`Zusatz „${text(z)}“ unbekannt`)
     }
@@ -167,7 +167,7 @@ Regeln:
   - Art note: "note": "2+", "3-", "2,3" bzw. Notenpunkte "0" bis "15".
   - Art punkte: "punkte": 41.5 (erreichte Punkte, die Note rechnet Notenbuch).
   - Art raster: "raster": { "Kriterium": 2 } mit Stufe 1 (sehr gut) bis 6 (ungenügend).
-  - Art help: "versuch": { "niveau": "A", "ergebnis": "bestanden", "datum": "2026-12-01" } und/oder "zusaetze": ["Heft", "Reflexion", "Handlungsprodukt", "Lernpartner", "Konsolidierung"]. Ergebnis: bestanden, nicht oder offen. Mehrere Versuche: "versuche": [ …, … ] in der richtigen Reihenfolge. Steht kein Datum da: "datum": "unbekannt".
+  - Art help: "versuch": { "niveau": "A", "ergebnis": "bestanden", "datum": "2026-12-01" } und/oder "zusaetze": ["Heft", "Übungsplattform", "Reflexion", "Handlungsprodukt", "Lernpartner", "Konsolidierung"]. Ergebnis: bestanden, nicht oder offen. Mehrere Versuche: "versuche": [ …, … ] in der richtigen Reihenfolge. Steht kein Datum da: "datum": "unbekannt".
   - Gefehlt: "status": "entschuldigt", "unentschuldigt" oder "nf" (nicht feststellbar).
 - Optional je Eintrag: "kommentar".
 - Neue Leistung nur, wenn ich das ausdrücklich sage: "leistung": { "titel": "…", "neu": true, "art": "note" | "punkte" | "help", "kategorie": "…", "datum": "JJJJ-MM-TT", "maxPunkte": 50 }.

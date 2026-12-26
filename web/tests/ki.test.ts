@@ -58,10 +58,10 @@ describe('KI-Schnittstelle', () => {
   })
   it('HeLP-Plan hält sich an die Regeln', () => {
     const q = daten([E('h', 's1', { versuche: [{ niveau: 'C', datum: '2026-11-01', ergebnis: 'nicht' }] }), E('h', 's2', { versuche: [{ niveau: 'B', datum: '2026-11-01', ergebnis: 'offen' }] })])
-    const p = plan('Brüche', [{ schueler: 'Anna', versuch: { niveau: 'B', ergebnis: 'bestanden' } }, { schueler: 'Nr. 2', versuch: { niveau: 'B', ergebnis: 'bestanden' }, zusaetze: ['Heft'] }, { schueler: 'Nr. 3', note: '2' }], q)
+    const p = plan('Brüche', [{ schueler: 'Anna', versuch: { niveau: 'B', ergebnis: 'bestanden' } }, { schueler: 'Nr. 2', versuch: { niveau: 'B', ergebnis: 'bestanden' }, zusaetze: ['Heft', 'Übungsplattform'] }, { schueler: 'Nr. 3', note: '2' }], q)
     expect(p.zeilen.map((z) => z.art)).toEqual(['fehler', 'neu', 'fehler'])
     expect(p.zeilen[1].neu!.versuche).toEqual([{ niveau: 'B', datum: '2026-11-01', ergebnis: 'bestanden' }])
-    expect(p.zeilen[1].textNeu).toContain('3+')
+    expect(p.zeilen[1].textNeu).toContain('2-')
     expect(plan('Brüche', [{ schueler: 'Anna', versuch: { niveau: 'C', ergebnis: 'nicht', datum: '2026-11-01' } }], q).zeilen[0].art).toBe('gleich')
   })
   it('Könnensnachweis ohne Datum bekommt kein erfundenes', () => {

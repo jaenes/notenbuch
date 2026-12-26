@@ -158,7 +158,7 @@ function anwenden(k: KiEintrag, alt: Eintrag | undefined, l: Leistung, lg: Lerng
   return { e, ersetzt, hinweis }
 }
 
-const VERGLEICH: (keyof Eintrag)[] = ['status', 'wert', 'punkte', 'kommentar', 'versuche', 'rasterWahl', 'heft', 'reflexion', 'handlungsprodukt', 'lernpartner', 'konsolidierung']
+const VERGLEICH: (keyof Eintrag)[] = ['status', 'wert', 'punkte', 'kommentar', 'versuche', 'rasterWahl', 'heft', 'reflexion', 'handlungsprodukt', 'lernpartner', 'konsolidierung', 'uebungsplattform']
 const gleich = (a: Eintrag, b: Eintrag) => VERGLEICH.every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null))
 
 /** Prüft einen Auftrag. lgId und zuordnung (Zeile → Schüler-ID, '' = nicht übernehmen) sind die Auswahl der Lehrkraft. */

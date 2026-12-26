@@ -10,8 +10,10 @@ const note = (t: string[], x = {}, zu = false) => helpStand({ versuche: v(...t),
 describe('Mathe-HeLP', () => {
   it('Niveaus und Bonus', () => {
     expect([note(['A+']), note(['B+']), note(['C+'])]).toEqual([4, 3, 2])
-    const z = { heft: true, reflexion: true, handlungsprodukt: true, lernpartner: true, konsolidierung: true }
+    const z = { heft: true, reflexion: true, handlungsprodukt: true, lernpartner: true, konsolidierung: true, uebungsplattform: true }
     expect(note(['A+'], { heft: true })).toBe(3.7)
+    expect(note(['A+'], { uebungsplattform: true })).toBe(3.7)
+    expect(note(['C-'], { uebungsplattform: true })).toBe(5)
     expect(note(['A+'], { lernpartner: true, konsolidierung: true })).toBe(3.3)
     expect(note(['A+'], { heft: true, reflexion: true, handlungsprodukt: true })).toBe(3)
     expect([note(['A+'], z), note(['B+'], z), note(['C+'], z)]).toEqual([3, 2, 1]) // höchstens eine Notenstufe

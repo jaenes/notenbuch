@@ -1,5 +1,5 @@
 // Mathe-HeLP: Jedes Thema ist ein Plan. Könnensnachweise (KN) gibt es auf Niveau A (Note 4), B (Note 3) und C (Note 2).
-// Jeder Zusatz (Heft, Reflexion …) verbessert eine bestandene Note um einen Schritt: 4 → 4+ (3,7) → 3- (3,3) → 3.
+// Jeder Zusatz (Heft, Übungsplattform …) verbessert eine bestandene Note um einen Schritt: 4 → 4+ (3,7) → 3- (3,3) → 3.
 // Mehr als eine ganze Notenstufe geht nicht.
 
 export type HelpNiveau = 'A' | 'B' | 'C'
@@ -20,11 +20,13 @@ export interface HelpDaten {
   handlungsprodukt?: boolean
   lernpartner?: boolean
   konsolidierung?: boolean
+  /** auf der Übungsplattform gut geübt */
+  uebungsplattform?: boolean
 }
 
-export type HelpZusatz = 'heft' | 'reflexion' | 'handlungsprodukt' | 'lernpartner' | 'konsolidierung'
+export type HelpZusatz = 'heft' | 'reflexion' | 'handlungsprodukt' | 'lernpartner' | 'konsolidierung' | 'uebungsplattform'
 export const ZUSAETZE: [HelpZusatz, string, string][] = [
-  ['heft', '📓', 'Heft'], ['reflexion', '💭', 'Reflexion'], ['handlungsprodukt', '🛠️', 'Handlungsprodukt'],
+  ['heft', '📓', 'Heft'], ['uebungsplattform', '💻', 'Übungsplattform'], ['reflexion', '💭', 'Reflexion'], ['handlungsprodukt', '🛠️', 'Handlungsprodukt'],
   ['lernpartner', '🤝', 'Lernpartner'], ['konsolidierung', '🔁', 'Konsolidierung'],
 ]
 /** Verbesserung nach 0, 1, 2 und ab 3 Zusätzen – höchstens eine Notenstufe */

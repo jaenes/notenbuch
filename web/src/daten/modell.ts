@@ -140,6 +140,7 @@ export interface Eintrag extends Basis {
   handlungsprodukt?: boolean
   lernpartner?: boolean
   konsolidierung?: boolean
+  uebungsplattform?: boolean
   kommentar: string
 }
 
