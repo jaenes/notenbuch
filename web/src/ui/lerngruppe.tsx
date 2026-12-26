@@ -10,6 +10,7 @@ import { Gewichtung } from './gewichtung'
 import { LeistungFormular } from './leistung'
 import { SchuelerHinzufuegen } from './formulare'
 import { DateiImport } from './importe'
+import { KiBlatt } from './ki'
 
 type Tab = 'tabelle' | 'schueler' | 'anstehend' | 'gewichtung'
 
@@ -34,6 +35,7 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
         <Menue knopf="＋" eintraege={[
           ['📝 Leistung / Klassenarbeit', () => oeffnen(<LeistungFormular lg={lg} hj={hj} />)],
           ...(lg.skala === 'note1bis6' ? [['🎯 HeLP-Plan (Könnensnachweise)', () => oeffnen(<LeistungFormular lg={lg} hj={hj} art="help" />)] as [string, () => void]] : []),
+          ['✨ Noten mit KI eintragen', () => oeffnen(<KiBlatt lg={lg} />)],
           ['👤 Schüler hinzufügen', () => oeffnen(<SchuelerHinzufuegen lg={lg} />)],
           ...(lg.prozessnoten ? [['⬇︎ Prozessnoten aus HeLP Desk (JSON) …', () => oeffnen(<DateiImport lg={lg} hj={hj} art="helpdesk" />)] as [string, () => void]] : []),
           ['⬇︎ Ergebnisse aus Correcto / CSV …', () => oeffnen(<DateiImport lg={lg} hj={hj} art="csv" />)],

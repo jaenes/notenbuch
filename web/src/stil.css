@@ -491,3 +491,12 @@ table.liste th, table.liste td { padding: 6px 8px; border-bottom: 1px solid var(
 .help-zusatz { flex-wrap: wrap; }
 .help-zusatz .help-knopf { font-size: 12px; padding: 6px 8px; }
 @media (min-width: 701px) { .help-zeile .help-steuerung { flex: 2 1 420px; } }
+
+/* Noten mit KI eintragen */
+.ki-zeile .label { min-width: 0; }
+.ki-zeile .label select { text-align: left; max-width: 100%; font-weight: 600; padding-left: 0; }
+.ki-wert { text-align: right; max-width: 55%; }
+.ki-zeile.gleich { opacity: 0.6; }
+.ki-fehler { color: var(--rot); font-size: 13px; }
+.ki-nummern { margin: 6px 0 0; padding-left: 28px; }
+.ki-angaben { flex: 0 1 60%; min-width: 0; white-space: normal; text-align: right; }

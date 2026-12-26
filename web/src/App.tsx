@@ -12,6 +12,8 @@ import { VorlagenBlatt } from './ui/notenschluessel'
 import { UpdateKarte, VersionZeile } from './ui/update'
 import { RasterBlatt } from './ui/raster'
 import { UebernahmeWaechter } from './ui/uebernahme'
+import { KiBlatt, KiWaechter } from './ui/ki'
+import { InstallierenKnopf } from './ui/installieren'
 import { beispieldatenAnlegen } from './daten/beispiel'
 
 // Mini-Router über den Hash (funktioniert auf GitHub Pages ohne Server-Konfiguration)
@@ -47,6 +49,7 @@ export function App() {
       <Toast />
       <UpdateKarte />
       <UebernahmeWaechter />
+      <KiWaechter />
     </BlattStapel>
   )
 }
@@ -154,6 +157,9 @@ function Seitenleiste({ route }: { route: Route }) {
       {schuljahre.length > 0 && (
         <>
           <div className="sl-abschnitt"><span>Werkzeuge</span></div>
+          <button className="sl-eintrag" onClick={() => oeffnen(<KiBlatt />)}>
+            <span className="sl-symbol" aria-hidden>✨</span> Noten mit KI eintragen
+          </button>
           <button className="sl-eintrag" onClick={() => oeffnen(<VorlagenBlatt />)}>
             <span className="sl-symbol" aria-hidden>📏</span> Notenschlüssel
           </button>
@@ -171,6 +177,7 @@ function Seitenleiste({ route }: { route: Route }) {
           <p><button className="knopf" onClick={() => geheZu({ seite: 'lg', id: beispieldatenAnlegen() })}>Beispieldaten ausprobieren</button></p>
         </div>
       )}
+      <InstallierenKnopf />
       <VersionZeile />
     </nav>
   )

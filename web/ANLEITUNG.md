@@ -43,6 +43,8 @@ Jede Änderung, die nach `main` hochgeladen wird, veröffentlicht die App automa
 **iPhone/iPad:** Adresse in **Safari** öffnen → Teilen-Knopf → **Zum Home-Bildschirm**. Ab jetzt startet das Notenbuch wie eine App, auch offline.
 **Mac:** Safari → Ablage → **Zum Dock hinzufügen**, oder in Chrome/Edge „App installieren“.
 
+**Noten mit KI eintragen:** Werkzeuge → „Noten mit KI eintragen“. Prompt kopieren, Angaben ergänzen, Antwort der KI einfügen, Vorschau prüfen, übernehmen. Eine KI, die im Browser arbeitet, nutzt stattdessen `window.notenbuchKI` (`hilfe()`, `uebersicht()`, `vorschlagen(auftrag)`). Sie kann nur vorschlagen; gespeichert wird erst nach dem Klick auf „Übernehmen“.
+
 Dann in der App links auf **„Nur auf diesem Gerät“** tippen (Sync-Seite):
 
 1. Falls du Schritt 2.4 übersprungen hast: Project URL und anon Key eintragen.
