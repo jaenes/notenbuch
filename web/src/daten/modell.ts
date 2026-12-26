@@ -59,6 +59,10 @@ export interface Lerngruppe extends Basis {
   /** Prozessnoten (HeLP Desk) aktiviert – standardmäßig aus */
   prozessnoten?: boolean
   abteilungId?: string
+  /** Fächer derselben Klasse haben dieselbe klasseId (fehlt = eigene ID) */
+  klasseId?: string
+  /** Lehrkraft leitet diese Klasse: zeigt die Orga-Spalten (gilt für alle Fächer der Klasse) */
+  klassenlehrer?: boolean
 }
 
 export interface Schueler extends Basis {
@@ -67,6 +71,10 @@ export interface Schueler extends Basis {
   vorname: string
   nachname: string
   externeId?: string
+  /** dieselbe Person in anderen Fächern und Kursen (fehlt = eigene ID) */
+  personId?: string
+  /** Stammklasse, wenn der Kurs aus mehreren Klassen gemischt ist */
+  klasse?: string
   notiz: string
   /** Kleines JPEG als Data-URL */
   foto?: string
@@ -159,7 +167,23 @@ export interface Rastervorlage extends Basis, RasterDef {
   typ: 'rastervorlage'
 }
 
-export type Datensatz = Schuljahr | Lerngruppe | Schueler | Kategorie | Leistung | Eintrag | Ueberschreibung | Schluesselvorlage | Rastervorlage
+/** Orga-Spalte einer Klasse zum Abhaken (z. B. Kopiergeld) – zählt nie in Noten */
+export interface OrgaSpalte extends Basis {
+  typ: 'orgaspalte'
+  klasseId: string
+  titel: string
+  frist?: string
+  sortierung: number
+}
+
+export interface OrgaEintrag extends Basis {
+  typ: 'orgaeintrag'
+  spalteId: string
+  personId: string
+  erledigt: boolean
+}
+
+export type Datensatz = Schuljahr | Lerngruppe | Schueler | Kategorie | Leistung | Eintrag | Ueberschreibung | Schluesselvorlage | Rastervorlage | OrgaSpalte | OrgaEintrag
 export type Typ = Datensatz['typ']
 export type Neu<T extends Datensatz> = Omit<T, 'id' | 'geaendert'> & { id?: string }
 

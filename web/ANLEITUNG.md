@@ -43,6 +43,12 @@ Jede Änderung, die nach `main` hochgeladen wird, veröffentlicht die App automa
 **iPhone/iPad:** Adresse in **Safari** öffnen → Teilen-Knopf → **Zum Home-Bildschirm**. Ab jetzt startet das Notenbuch wie eine App, auch offline.
 **Mac:** Safari → Ablage → **Zum Dock hinzufügen**, oder in Chrome/Edge „App installieren“.
 
+**Mehrere Fächer in einer Klasse:** In der Klasse ＋ → „Weiteres Fach in dieser Klasse“. Die Schüler werden übernommen, Name und Foto gelten für alle Fächer, Noten bleiben getrennt.
+
+**Gemischte Kurse:** Beim Anlegen die Klasse in Klammern hinter den Namen schreiben, z. B. „Bauer, Anna (HBF W 25a)“. Wer schon in einer anderen Lerngruppe sitzt, wird verknüpft.
+
+**Klassenlehrer:** Gewichtung → „Ich leite diese Klasse“. Dann gibt es den Reiter „Orga“ mit Spalten zum Abhaken (z. B. Kopiergeld).
+
 **Noten mit KI eintragen:** Werkzeuge → „Noten mit KI eintragen“. Prompt kopieren, Angaben ergänzen, Antwort der KI einfügen, Vorschau prüfen, übernehmen. Eine KI, die im Browser arbeitet, nutzt stattdessen `window.notenbuchKI` (`hilfe()`, `uebersicht()`, `vorschlagen(auftrag)`). Sie kann nur vorschlagen; gespeichert wird erst nach dem Klick auf „Übernehmen“.
 
 Dann in der App links auf **„Nur auf diesem Gerät“** tippen (Sync-Seite):

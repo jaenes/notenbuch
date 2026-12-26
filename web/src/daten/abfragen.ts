@@ -1,4 +1,4 @@
-import type { Abteilung, Rastervorlage, Schluesselvorlage, Datensatz, Eintrag, Kategorie, Leistung, Lerngruppe, Schueler, Schuljahr, Ueberschreibung } from './modell'
+import type { OrgaEintrag, OrgaSpalte, Abteilung, Rastervorlage, Schluesselvorlage, Datensatz, Eintrag, Kategorie, Leistung, Lerngruppe, Schueler, Schuljahr, Ueberschreibung } from './modell'
 import type { Rechenregeln } from '../kern/notenformat'
 import { standardSchluessel, wertAusPunkten, type Notenschluessel, type Rundung } from '../kern/schluessel'
 import { FESTE_VORLAGEN, type Vorlage } from '../kern/vorlagen'
@@ -17,6 +17,8 @@ export class Abfragen {
   private kinder = new Map<string, Datensatz[]>()
   private eintragIndex = new Map<string, Eintrag>()
   private byId = new Map<string, Datensatz>()
+  private personen = new Map<string, Schueler[]>()
+  private orgaIndex = new Map<string, OrgaEintrag>()
   private ergebnisCache = new Map<string, Ergebnis>()
 
   constructor(alle: Datensatz[], readonly version: number) {
@@ -29,6 +31,13 @@ export class Abfragen {
         const k = this.kinder.get(p) ?? []
         k.push(d)
         this.kinder.set(p, k)
+      }
+      if (d.typ === 'schueler') this.personen.set(this.person(d), [...(this.personen.get(this.person(d)) ?? []), d])
+      if (d.typ === 'orgaeintrag') {
+        // Auf zwei Geräten gleichzeitig abgehakt: Der neuere Eintrag gilt.
+        const k = `${d.spalteId}|${d.personId}`
+        const alt = this.orgaIndex.get(k)
+        if (!alt || alt.geaendert <= d.geaendert) this.orgaIndex.set(k, d)
       }
       if (d.typ === 'eintrag') this.eintragIndex.set(`${d.leistungId}|${d.schuelerId}`, d)
     }
@@ -61,8 +70,51 @@ export class Abfragen {
         }
       }
     }
+    // Orga-Spalten hängen an der Klasse, Haken an der Person: erst löschen, wenn das letzte Fach bzw. der letzte Kurs weg ist.
+    const weg = new Set([id, ...ergebnis])
+    const mit = (d: Datensatz) => { if (!weg.has(d.id)) { weg.add(d.id); ergebnis.push(d.id) } }
+    for (const i of [...weg]) {
+      const d = this.byId.get(i)
+      if (d?.typ === 'lerngruppe' && this.klasse(d).every((x) => weg.has(x.id))) {
+        for (const sp of this.orgaSpalten(d)) { mit(sp); this.kinderVon<OrgaEintrag>(sp.id, 'orgaeintrag').forEach(mit) }
+      }
+      if (d?.typ === 'schueler' && this.geschwister(d).every((x) => weg.has(x.id))) {
+        this.typ<OrgaEintrag>('orgaeintrag').filter((o) => o.personId === this.person(d)).forEach(mit)
+      }
+    }
     return ergebnis
   }
+
+  // ---- Klassen mit mehreren Fächern, gemischte Kurse ----
+
+  klasseId(lg: Lerngruppe): string { return lg.klasseId ?? lg.id }
+
+  /** Alle Fächer derselben Klasse (mindestens die Lerngruppe selbst) */
+  klasse(lg: Lerngruppe): Lerngruppe[] {
+    return this.lerngruppen(lg.schuljahrId).filter((x) => this.klasseId(x) === this.klasseId(lg))
+  }
+
+  istKlassenlehrer(lg: Lerngruppe): boolean { return this.klasse(lg).some((x) => x.klassenlehrer) }
+
+  person(s: Schueler): string { return s.personId ?? s.id }
+
+  /** Dieselbe Person in anderen Fächern und Kursen */
+  geschwister(s: Schueler): Schueler[] {
+    return (this.personen.get(this.person(s)) ?? []).filter((x) => x.id !== s.id)
+  }
+
+  /** Jede Person der Klasse einmal, auch wenn nicht alle in jedem Fach sitzen */
+  klassenliste(lg: Lerngruppe): Schueler[] {
+    const liste = new Map(this.schueler(lg.id).map((s) => [this.person(s), s]))
+    for (const x of this.klasse(lg)) for (const s of this.schueler(x.id)) if (!liste.has(this.person(s))) liste.set(this.person(s), s)
+    return [...liste.values()].sort(nachName)
+  }
+
+  orgaSpalten(lg: Lerngruppe): OrgaSpalte[] {
+    return this.typ<OrgaSpalte>('orgaspalte').filter((s) => s.klasseId === this.klasseId(lg)).sort((a, b) => a.sortierung - b.sortierung || a.geaendert - b.geaendert)
+  }
+
+  orgaEintrag(spalteId: string, personId: string): OrgaEintrag | undefined { return this.orgaIndex.get(`${spalteId}|${personId}`) }
 
   schuljahre(): Schuljahr[] {
     return [...this.typ<Schuljahr>('schuljahr')].sort((a, b) => b.beginn.localeCompare(a.beginn))
@@ -352,6 +404,7 @@ function eltern(d: Datensatz): string[] {
     case 'schueler': case 'kategorie': return [d.lerngruppeId]
     case 'leistung': return [d.lerngruppeId, ...(d.kategorieId ? [d.kategorieId] : [])]
     case 'eintrag': return [d.leistungId, d.schuelerId]
+    case 'orgaeintrag': return [d.spalteId]
     case 'ueberschreibung': return [d.schuelerId]
     default: return []
   }

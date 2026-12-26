@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useDaten } from '../daten/store'
-import type { Lerngruppe } from '../daten/modell'
+import type { Lerngruppe, Schuljahr } from '../daten/modell'
 import { Menue, Segment, useBlatt } from './basis'
 import { geheZu } from '../App'
 import { Tabelle } from './tabelle'
@@ -8,11 +8,12 @@ import { SchuelerListe } from './schueler'
 import { AnstehendTab } from './anstehend'
 import { Gewichtung } from './gewichtung'
 import { LeistungFormular } from './leistung'
-import { SchuelerHinzufuegen } from './formulare'
+import { LerngruppeFormular, SchuelerHinzufuegen } from './formulare'
+import { OrgaTab } from './orga'
 import { DateiImport } from './importe'
 import { KiBlatt } from './ki'
 
-type Tab = 'tabelle' | 'schueler' | 'anstehend' | 'gewichtung'
+type Tab = 'tabelle' | 'schueler' | 'anstehend' | 'gewichtung' | 'orga'
 
 export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean }) {
   const q = useDaten()
@@ -27,6 +28,10 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
         <button className="knopf" onClick={() => geheZu({ seite: 'start' })}>Zur Übersicht</button></div>
     )
   }
+  const faecher = q.klasse(lg)
+  const sj = q.get<Schuljahr>(lg.schuljahrId)
+  const leitet = q.istKlassenlehrer(lg)
+  const zeige: Tab = tab === 'orga' && !leitet ? 'tabelle' : tab
   return (
     <>
       <div className="kopf">
@@ -37,20 +42,25 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
           ...(lg.skala === 'note1bis6' ? [['🎯 HeLP-Plan (Könnensnachweise)', () => oeffnen(<LeistungFormular lg={lg} hj={hj} art="help" />)] as [string, () => void]] : []),
           ['✨ Noten mit KI eintragen', () => oeffnen(<KiBlatt lg={lg} />)],
           ['👤 Schüler hinzufügen', () => oeffnen(<SchuelerHinzufuegen lg={lg} />)],
+          ...(sj ? [['📚 Weiteres Fach in dieser Klasse', () => oeffnen(<LerngruppeFormular schuljahr={sj} klasseVon={lg} />)] as [string, () => void]] : []),
           ...(lg.prozessnoten ? [['⬇︎ Prozessnoten aus HeLP Desk (JSON) …', () => oeffnen(<DateiImport lg={lg} hj={hj} art="helpdesk" />)] as [string, () => void]] : []),
           ['⬇︎ Ergebnisse aus Correcto / CSV …', () => oeffnen(<DateiImport lg={lg} hj={hj} art="csv" />)],
         ]} />
+        {faecher.length > 1 && <div className="faecher" role="navigation" aria-label={`Fächer der ${lg.name}`}>
+          {faecher.map((x) => <button key={x.id} className={'fach' + (x.id === lg.id ? ' an' : '')} aria-current={x.id === lg.id || undefined} onClick={() => geheZu({ seite: 'lg', id: x.id })}>{x.symbol} {x.fach || 'ohne Fach'}</button>)}
+        </div>}
         <div style={{ width: '100%' }}>
-          <Segment breit wert={tab} setze={setTab} werte={[
-            ['tabelle', 'Notenbuch'], ['schueler', 'Schüler'], ['anstehend', 'Anstehend'], ['gewichtung', 'Gewichtung'],
+          <Segment breit wert={zeige} setze={setTab} werte={[
+            ['tabelle', 'Notenbuch'], ['schueler', 'Schüler'], ['anstehend', 'Anstehend'], ['gewichtung', 'Gewichtung'], ...(leitet ? [['orga', 'Orga'] as [Tab, string]] : []),
           ]} />
         </div>
       </div>
       <div className="inhalt">
-        {tab === 'tabelle' && <Tabelle lg={lg} aktuell={hj} />}
-        {tab === 'schueler' && <SchuelerListe lg={lg} aktuell={hj} />}
-        {tab === 'anstehend' && <AnstehendTab lg={lg} aktuell={hj} />}
-        {tab === 'gewichtung' && <Gewichtung lg={lg} />}
+        {zeige === 'tabelle' && <Tabelle lg={lg} aktuell={hj} />}
+        {zeige === 'schueler' && <SchuelerListe lg={lg} aktuell={hj} />}
+        {zeige === 'anstehend' && <AnstehendTab lg={lg} aktuell={hj} />}
+        {zeige === 'gewichtung' && <Gewichtung lg={lg} />}
+        {zeige === 'orga' && <OrgaTab lg={lg} />}
       </div>
     </>
   )

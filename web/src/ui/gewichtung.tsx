@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { store, useDaten } from '../daten/store'
+import { klasseAendern } from '../daten/klasse'
+import { LerngruppeFormular } from './formulare'
 import { FARBEN, type Kategorie, type Lerngruppe, type Schuljahr } from '../daten/modell'
 import { Gruppe, Schalter, ZahlFeld, Zeile, bestaetigen, useBlatt } from './basis'
 import { skalaName, zahlText, type Notenskala } from '../kern/notenformat'
@@ -108,8 +110,14 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
         )}
       </Gruppe>
 
+      <Gruppe titel="Klasse" unter="„Orga“ zeigt Spalten zum Abhaken, z. B. Kopiergeld. Sie gelten für die ganze Klasse, egal in welchem Fach du gerade bist. Ausschalten blendet sie nur aus.">
+        <Schalter label="Ich leite diese Klasse" wert={q.istKlassenlehrer(lg)} setze={(an) => store.alleSchreiben(klasseAendern(q, lg, { klassenlehrer: an || undefined }))} />
+        <Zeile label="Fächer"><span className="klein">{q.klasse(lg).map((x) => x.fach || 'ohne Fach').join(', ')}</span></Zeile>
+        <Zeile><button className="link" onClick={() => { const sj = q.get<Schuljahr>(lg.schuljahrId); if (sj) oeffnen(<LerngruppeFormular schuljahr={sj} klasseVon={lg} />) }}>＋ Weiteres Fach in dieser Klasse</button></Zeile>
+      </Gruppe>
+
       <Gruppe titel="Lerngruppe">
-        <Zeile label="Name"><input value={lg.name} onChange={(e) => setze({ name: e.target.value })} /></Zeile>
+        <Zeile label="Name"><input value={lg.name} onChange={(e) => store.alleSchreiben(klasseAendern(q, lg, { name: e.target.value }))} /></Zeile>
         <Zeile label="Fach"><input value={lg.fach} onChange={(e) => setze({ fach: e.target.value })} /></Zeile>
         <Zeile label="Farbe">
           <span style={{ display: 'flex', gap: 8 }}>
@@ -129,7 +137,7 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
         <Zeile label="Symbol"><span style={{ fontSize: 22 }}>{lg.symbol ?? '–'}</span></Zeile>
         <SymbolWahl wert={lg.symbol} setze={(sym) => setze({ symbol: sym })} />
         <Zeile><button className="link" style={{ color: 'var(--rot)' }} onClick={() => {
-          if (bestaetigen(`Lerngruppe „${lg.name}“ mit allen Schülern und Noten löschen?`)) { store.loeschen(lg.id); geheZu({ seite: 'start' }) }
+          if (bestaetigen(q.klasse(lg).length > 1 ? `Nur das Fach „${lg.fach || lg.name}“ der ${lg.name} mit allen Noten löschen? Die anderen Fächer der Klasse bleiben.` : `Lerngruppe „${lg.name}“ mit allen Schülern und Noten löschen?`)) { store.loeschen(lg.id); geheZu({ seite: 'start' }) }
         }}>Lerngruppe löschen</button></Zeile>
       </Gruppe>
     </div>

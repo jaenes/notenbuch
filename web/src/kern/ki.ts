@@ -161,6 +161,7 @@ export const KI_FORMAT = `Format (nur dieses JSON ausgeben, ohne Erklärungen):
 Regeln:
 - Übernimm nur, was in meinen Angaben steht. Rate nichts. Unleserliches und Unklares lässt du weg und nennst es mir nach dem JSON.
 - "schueler": Name genau so, wie ich ihn schreibe (Vorname, Kürzel oder „Nr. 4“). Notenbuch ordnet selbst zu.
+- "lerngruppe": Hat eine Klasse mehrere Fächer, gehört das Fach dazu, z. B. "HBF W 25a MINT".
 - Je Eintrag genau eine Angabe, passend zur Art der Leistung:
   - Art note: "note": "2+", "3-", "2,3" bzw. Notenpunkte "0" bis "15".
   - Art punkte: "punkte": 41.5 (erreichte Punkte, die Note rechnet Notenbuch).

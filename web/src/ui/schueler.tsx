@@ -6,6 +6,7 @@ import { dezimal, zahlText, type Rechenregeln } from '../kern/notenformat'
 import { runden } from '../kern/rechner'
 import { kurzDatum } from '../kern/notenschluss'
 import { EintragBlatt } from './eintrag'
+import { personAendern } from '../daten/klasse'
 import { SchuelerHinzufuegen } from './formulare'
 import { versucheAnzahl, versucheText, zusaetzeVon } from '../kern/help'
 import { StatusMarke } from './statusmarke'
@@ -62,13 +63,16 @@ export function SchuelerDetail({ id, hj: hjStart }: { id: string; hj: 1 | 2 }) {
   if (!s || !lg) return <Blatt titel="–"><p>Gelöscht.</p></Blatt>
   const regeln = q.regeln(lg)
   const erg = q.ergebnis(lg, s, hj)
+  const andere = q.geschwister(s)
+  const wo = (x: Schueler) => { const g = q.get<Lerngruppe>(x.lerngruppeId); return g ? [g.name, g.fach].filter(Boolean).join(' · ') : '–' }
+  const person = (a: Parameters<typeof personAendern>[2]) => store.alleSchreiben(personAendern(store.getSnapshot(), store.get<Schueler>(s.id) ?? s, a))
   const leistungen = q.leistungenFuerZeugnis(lg, hj).filter((l) => !l.geplant)
 
   const fotoGewaehlt = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
     e.target.value = ''
     if (!f) return
-    try { store.aendern(s, { foto: await fotoVerkleinern(f) }) } catch { zeigeHinweis('Das Foto konnte nicht gelesen werden.') }
+    try { person({ foto: await fotoVerkleinern(f) }) } catch { zeigeHinweis('Das Foto konnte nicht gelesen werden.') }
   }
 
   return (
@@ -79,15 +83,22 @@ export function SchuelerDetail({ id, hj: hjStart }: { id: string; hj: 1 | 2 }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
             <button className="link" onClick={() => kamera.current?.click()}>📷 Foto aufnehmen</button>
             <button className="link" onClick={() => galerie.current?.click()}>🖼 Foto wählen</button>
-            {s.foto && <button className="link" style={{ color: 'var(--rot)' }} onClick={() => store.aendern(s, { foto: undefined })}>Foto entfernen</button>}
+            {s.foto && <button className="link" style={{ color: 'var(--rot)' }} onClick={() => person({ foto: undefined })}>Foto entfernen</button>}
             <input ref={kamera} type="file" accept="image/*" capture="user" hidden onChange={fotoGewaehlt} />
             <input ref={galerie} type="file" accept="image/*" hidden onChange={fotoGewaehlt} />
           </div>
         </div>
-        <Zeile label="Vorname"><input value={s.vorname} onChange={(e) => store.aendern(s, { vorname: e.target.value })} /></Zeile>
-        <Zeile label="Nachname"><input value={s.nachname} onChange={(e) => store.aendern(s, { nachname: e.target.value })} /></Zeile>
+        <Zeile label="Vorname"><input value={s.vorname} onChange={(e) => person({ vorname: e.target.value })} /></Zeile>
+        <Zeile label="Nachname"><input value={s.nachname} onChange={(e) => person({ nachname: e.target.value })} /></Zeile>
+        <Zeile label="Stammklasse"><input value={s.klasse ?? ''} placeholder={lg.name} onChange={(e) => person({ klasse: e.target.value || undefined })} /></Zeile>
         <Zeile><textarea value={s.notiz} rows={2} placeholder="Notiz" onChange={(e) => store.aendern(s, { notiz: e.target.value })} /></Zeile>
       </Gruppe>
+
+      {andere.length > 0 && (
+        <Gruppe titel="Auch in" unter="Name, Foto und Stammklasse gelten überall, Noten und Notiz nur im jeweiligen Fach.">
+          {andere.map((x) => <Zeile key={x.id} label={wo(x)} onClick={() => oeffnen(<SchuelerDetail id={x.id} hj={hjStart} />)}><span className="klein">›</span></Zeile>)}
+        </Gruppe>
+      )}
 
       <Gruppe titel="Zeugnis" unter={lg.jahresnoteAusBeidenHalbjahren && hj === 2 ? `Jahresnote: 1. HJ ${Math.round(lg.anteilHalbjahr1 ?? 50)} % · 2. HJ ${Math.round(100 - (lg.anteilHalbjahr1 ?? 50))} %. „Schnitt“ ist der gewichtete Jahresschnitt.` : undefined}>
         <div style={{ padding: 10 }}><Segment breit werte={[[1, '1. Halbjahr'], [2, '2. Halbjahr']]} wert={hj} setze={setHj} /></div>
@@ -120,7 +131,7 @@ export function SchuelerDetail({ id, hj: hjStart }: { id: string; hj: 1 | 2 }) {
 
       <Gruppe>
         <Zeile><button className="link" style={{ color: 'var(--rot)' }} onClick={() => {
-          if (bestaetigen(`${s.vorname} ${s.nachname} mit allen Noten löschen?`)) { store.loeschen(s.id); schliessen() }
+          if (bestaetigen(andere.length ? `${s.vorname} ${s.nachname} mit allen Noten aus ${wo(s)} löschen? In ${andere.map(wo).join(', ')} bleibt alles erhalten.` : `${s.vorname} ${s.nachname} mit allen Noten löschen?`)) { store.loeschen(s.id); schliessen() }
         }}>Schüler löschen</button></Zeile>
       </Gruppe>
     </Blatt>

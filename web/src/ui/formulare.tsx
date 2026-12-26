@@ -6,7 +6,9 @@ import { heuteISO } from '../kern/notenschluss'
 import { store, useDaten } from '../daten/store'
 import { FARBEN, neueId, type Abteilung, type Datensatz, type Kategorie, type Lerngruppe, type Schueler, type Schuljahr } from '../daten/modell'
 import { skalaName, standardRegeln, type Notenskala } from '../kern/notenformat'
-import { ausVorlage } from '../kern/vorlagen'
+import { ausVorlage, passendeVorlage } from '../kern/vorlagen'
+import { normalisiert } from '../kern/importe'
+import { bekannte, namenLesen, schuelerAnlegen, schuelerKopieren } from '../daten/klasse'
 import { geheZu } from '../App'
 
 export function SchuljahrFormular({ schuljahr }: { schuljahr?: Schuljahr }) {
@@ -116,19 +118,6 @@ export function SchuljahrFormular({ schuljahr }: { schuljahr?: Schuljahr }) {
   )
 }
 
-/** „Vorname Nachname“ oder „Nachname, Vorname“ pro Zeile. */
-export function namenZerlegen(text: string): [string, string][] {
-  return text.split(/\r?\n/).map((z) => z.trim()).filter(Boolean).map((z) => {
-    if (z.includes(',')) {
-      const [n, v] = z.split(',', 2).map((x) => x.trim())
-      return [v ?? '', n]
-    }
-    const w = z.split(/\s+/)
-    const n = w.pop() ?? ''
-    return [w.join(' '), n]
-  })
-}
-
 const VORLAGEN: [string, [string, number][]][] = [
   ['Klassenarbeiten 50 % · Sonstige Leistungen 50 %', [['Klassenarbeiten', 50], ['Sonstige Leistungen', 50]]],
   ['Klassenarbeiten 60 % · Sonstige Leistungen 40 %', [['Klassenarbeiten', 60], ['Sonstige Leistungen', 40]]],
@@ -137,20 +126,28 @@ const VORLAGEN: [string, [string, number][]][] = [
   ['Nur eine Kategorie (jede Note einzeln gewichten)', [['Noten', 100]]],
 ]
 
-export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
+/** klasseVon: weiteres Fach für diese Klasse anlegen */
+export function LerngruppeFormular({ schuljahr, klasseVon }: { schuljahr: Schuljahr; klasseVon?: Lerngruppe }) {
   const { schliessen } = useBlatt()
   const q = useDaten()
-  const [name, setName] = useState('')
+  const [name, setName] = useState(klasseVon?.name ?? '')
   const [fach, setFach] = useState('')
-  const [skala, setSkala] = useState<Notenskala>('note1bis6')
+  const [skala, setSkala] = useState<Notenskala>(klasseVon?.skala ?? 'note1bis6')
   const [farbe, setFarbe] = useState('blau')
   const [vorlage, setVorlage] = useState(0)
   const [namen, setNamen] = useState('')
   const [symbol, setSymbol] = useState<string | undefined>()
   const [symbolGewaehlt, setSymbolGewaehlt] = useState(false)
   const [prozess, setProzess] = useState(false)
-  const [abteilungId, setAbteilungId] = useState('')
-  const [schluesselId, setSchluesselId] = useState('')
+  const [abteilungId, setAbteilungId] = useState(klasseVon?.abteilungId ?? '')
+  const [schluesselId, setSchluesselId] = useState(() => (klasseVon?.standardSchluessel
+    && passendeVorlage(klasseVon.standardSchluessel, klasseVon.standardRundung ?? 'exakt', q.vorlagen(klasseVon.skala), q.regeln(klasseVon))?.id) || '')
+  const [verbinden, setVerbinden] = useState(true)
+  const [verknuepfen, setVerknuepfen] = useState(true)
+  const [klassenlehrer, setKlassenlehrer] = useState(false)
+  const gleichnamig = klasseVon ?? q.lerngruppen(schuljahr.id).find((x) => normalisiert(name) && normalisiert(x.name) === normalisiert(name))
+  const klasse = verbinden ? gleichnamig : undefined
+  const neueNamen = namenLesen(namen)
   const schluesselListe = q.vorlagen(skala)
   const sym = symbolGewaehlt ? symbol : symbolVorschlag(fach)
   const kategorien = (): [string, number][] => VORLAGEN[vorlage][1]
@@ -159,24 +156,25 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
       typ: 'lerngruppe', id: neueId(), geaendert: 0, schuljahrId: schuljahr.id, name: name.trim(), fach: fach.trim(), farbe, skala,
       tendenz: 0.25, rundungsgrenze: 0.5, leereKategorienUmverteilen: true, jahresnoteAusBeidenHalbjahren: skala === 'note1bis6', anteilHalbjahr1: 50,
       symbol: sym, prozessnoten: prozess || undefined, abteilungId: abteilungId || undefined,
+      ...(klasse ? { name: klasse.name, klasseId: q.klasseId(klasse) } : {}),
+      ...((klasse ? q.istKlassenlehrer(klasse) : klassenlehrer) ? { klassenlehrer: true } : {}),
     }
     const sv = schluesselListe.find((v) => v.id === schluesselId)
     if (sv) { lg.standardSchluessel = ausVorlage(sv, { ...standardRegeln, skala, tendenz: lg.tendenz }); lg.standardRundung = sv.rundung }
     const alle: Datensatz[] = [lg]
     kategorien().forEach(([n, g], i) =>
       alle.push({ typ: 'kategorie', id: neueId(), geaendert: 0, lerngruppeId: lg.id, name: n, gewicht: g, sortierung: i } as Kategorie))
-    for (const [v, n] of namenZerlegen(namen))
-      alle.push({ typ: 'schueler', id: neueId(), geaendert: 0, lerngruppeId: lg.id, vorname: v, nachname: n, notiz: '' } as Schueler)
+    alle.push(...(klasse ? schuelerKopieren(q, klasse, lg.id) : schuelerAnlegen(neueNamen, q, lg, verknuepfen)))
     store.alleSchreiben(alle)
     schliessen()
     geheZu({ seite: 'lg', id: lg.id })
   }
   return (
-    <Blatt titel="Neue Lerngruppe" links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
-      rechts={<button className="knopf flach" disabled={!name.trim()} onClick={anlegen}>Anlegen</button>}>
+    <Blatt titel={klasseVon ? `Weiteres Fach für ${klasseVon.name}` : 'Neue Lerngruppe'} links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
+      rechts={<button className="knopf flach" disabled={!name.trim() || (!!klasse && !fach.trim())} onClick={anlegen}>Anlegen</button>}>
       <Gruppe titel="Lerngruppe">
-        <Zeile><input className="links" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Klasse/Kurs, z. B. 7b" /></Zeile>
-        <Zeile><input className="links" value={fach} onChange={(e) => setFach(e.target.value)} placeholder="Fach" /></Zeile>
+        {!klasseVon && <Zeile><input className="links" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Klasse/Kurs, z. B. 7b" /></Zeile>}
+        <Zeile><input className="links" autoFocus={!!klasseVon} value={fach} onChange={(e) => setFach(e.target.value)} placeholder="Fach" /></Zeile>
         {(schuljahr.abteilungen?.length ?? 0) > 0 && (
           <Zeile label="Abteilung">
             <select value={abteilungId} onChange={(e) => setAbteilungId(e.target.value)}>
@@ -218,27 +216,64 @@ export function LerngruppeFormular({ schuljahr }: { schuljahr: Schuljahr }) {
           return k.map(([n, g]) => `${n} ${Math.round((g / s) * 100)} %`).join(' · ')
         })()}</span></div>
       </Gruppe>
-      <Gruppe titel="Schüler (optional)" unter="Eine Person pro Zeile: „Vorname Nachname“ oder „Nachname, Vorname“. Liste einfach hineinkopieren.">
+      {gleichnamig && (
+        <Gruppe titel="Klasse" unter={klasse ? `${q.klassenliste(klasse).length} Schüler werden übernommen. Name und Foto gelten für alle Fächer, Noten bleiben getrennt.${fach.trim() ? '' : ' Bitte oben noch das Fach eintragen.'}` : 'Es wird eine eigene Gruppe mit eigener Schülerliste angelegt.'}>
+          {klasseVon ? <Zeile label={`Fächer bisher: ${q.klasse(gleichnamig).map((x) => x.fach || 'ohne Fach').join(', ')}`} />
+            : <Schalter label={`Weiteres Fach der Klasse ${gleichnamig.name}`} wert={verbinden} setze={setVerbinden} />}
+        </Gruppe>
+      )}
+      {!klasse && <Gruppe titel="Klassenlehrer" unter="Zeigt in der Klasse den Bereich „Orga“ mit Spalten zum Abhaken, z. B. Kopiergeld.">
+        <Schalter label="Ich leite diese Klasse" wert={klassenlehrer} setze={setKlassenlehrer} />
+      </Gruppe>}
+      {!klasse && <Verknuepfung alt={bekannte(neueNamen, q, schuljahr.id)} wert={verknuepfen} setze={setVerknuepfen} />}
+      {!klasse && <Gruppe titel="Schüler (optional)" unter={NAMEN_HILFE + ' Liste einfach hineinkopieren.'}>
         <Zeile><textarea value={namen} onChange={(e) => setNamen(e.target.value)} rows={6} placeholder={'Anna Bauer\nCelik, Ben'} /></Zeile>
-      </Gruppe>
+      </Gruppe>}
     </Blatt>
   )
 }
+
+/** Zeigt, wer schon in einer anderen Klasse oder einem anderen Fach sitzt, und verknüpft ihn auf Wunsch. */
+function Verknuepfung({ alt, wert, setze }: { alt: (Schueler | undefined)[]; wert: boolean; setze: (b: boolean) => void }) {
+  const q = useDaten()
+  const da = alt.filter((s): s is Schueler => !!s)
+  if (!da.length) return null
+  const wo = [...new Set(da.map((s) => { const g = q.get<Lerngruppe>(s.lerngruppeId); return g ? [g.name, g.fach].filter(Boolean).join(' · ') : '' }))].filter(Boolean).join(', ')
+  return (
+    <Gruppe unter={wert ? 'Name und Foto gelten dann in allen Fächern und Kursen. Noten bleiben getrennt.' : 'Sie werden als eigene Personen angelegt.'}>
+      <Schalter label={`${da.length} von ${alt.length} gibt es schon (${wo}): verknüpfen`} wert={wert} setze={setze} />
+    </Gruppe>
+  )
+}
+
+const NAMEN_HILFE = 'Eine Person pro Zeile: „Vorname Nachname“ oder „Nachname, Vorname“. Bei gemischten Kursen kannst du die Klasse in Klammern dahinter schreiben.'
 
 export function SchuelerHinzufuegen({ lg }: { lg: Lerngruppe }) {
+  const q = useDaten()
   const { schliessen } = useBlatt()
   const [text, setText] = useState('')
-  const namen = namenZerlegen(text)
+  const [verknuepfen, setVerknuepfen] = useState(true)
+  const [ueberall, setUeberall] = useState(true)
+  const namen = namenLesen(text)
+  const alt = bekannte(namen, q, lg.schuljahrId, lg.id)
+  const andere = q.klasse(lg).filter((x) => x.id !== lg.id)
+  const hinzufuegen = () => {
+    const neu = schuelerAnlegen(namen, q, lg, verknuepfen)
+    const kopien = !ueberall ? [] : andere.flatMap((x) => {
+      const da = new Set(q.schueler(x.id).map((s) => q.person(s)))
+      return neu.filter((s) => !da.has(q.person(s))).map((s) => ({ ...s, id: neueId(), lerngruppeId: x.id, personId: q.person(s) }))
+    })
+    store.alleSchreiben([...neu, ...kopien])
+    schliessen()
+  }
   return (
     <Blatt titel="Schüler hinzufügen" links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
-      rechts={<button className="knopf flach" disabled={!namen.length} onClick={() => {
-        store.alleSchreiben(namen.map(([v, n]) => ({ typ: 'schueler', id: neueId(), geaendert: 0, lerngruppeId: lg.id, vorname: v, nachname: n, notiz: '' } as Schueler)))
-        schliessen()
-      }}>Hinzufügen</button>}>
-      <Gruppe unter="Eine Person pro Zeile. Fotos kannst du danach beim Schüler hinzufügen.">
-        <Zeile><textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={'Anna Bauer\nCelik, Ben'} /></Zeile>
+      rechts={<button className="knopf flach" disabled={!namen.length} onClick={hinzufuegen}>Hinzufügen</button>}>
+      <Gruppe unter={NAMEN_HILFE + ' Fotos kannst du danach beim Schüler hinzufügen.'}>
+        <Zeile><textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={'Anna Bauer\nCelik, Ben (HBF W 25b)'} /></Zeile>
       </Gruppe>
+      <Verknuepfung alt={alt} wert={verknuepfen} setze={setVerknuepfen} />
+      {andere.length > 0 && <Gruppe><Schalter label={`Auch in ${andere.map((x) => x.fach || x.name).join(', ')} eintragen`} wert={ueberall} setze={setUeberall} /></Gruppe>}
     </Blatt>
   )
 }
-

@@ -500,3 +500,20 @@ table.liste th, table.liste td { padding: 6px 8px; border-bottom: 1px solid var(
 .ki-fehler { color: var(--rot); font-size: 13px; }
 .ki-nummern { margin: 6px 0 0; padding-left: 28px; }
 .ki-angaben { flex: 0 1 60%; min-width: 0; white-space: normal; text-align: right; }
+
+/* Mehrere Fächer je Klasse, Orga-Spalten */
+.sl-klasse { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 10px 20px 2px; }
+.sl-eintrag.sl-fach { margin-left: 20px; padding-top: 6px; padding-bottom: 6px; }
+.faecher { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.fach { border: 1px solid var(--linie); background: var(--flaeche); border-radius: 99px; padding: 5px 12px; font-size: 14px; cursor: pointer; }
+.fach.an { border-color: var(--akzent); color: var(--akzent); background: var(--akzent-hell); font-weight: 600; }
+.stammklasse { color: var(--text3); }
+.orga-haken { width: 26px; height: 26px; border: 2px solid var(--linie); border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+.orga-haken.an { background: var(--gruen); border-color: var(--gruen); color: #fff; }
+.gewicht-chip.orga-voll { color: #fff; background: var(--gruen); }
+.orga-vorschlaege { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 520px; margin: 14px auto; }
+table.orga .kopfzelle { width: 118px; max-width: 118px; height: auto; min-height: 90px; }
+table.orga .kopfzelle .t { display: block; white-space: normal; overflow: visible; max-height: none; -webkit-line-clamp: none; overflow-wrap: break-word; hyphens: auto; font-size: 13px; }
+.sl-eintrag.sl-fach { width: calc(100% - 28px); }
+@media (max-width: 480px) { .kopf .segment button { padding-left: 4px; padding-right: 4px; font-size: 12.5px; flex: 1 1 auto; } }
+table.orga .zelle { width: 100%; }

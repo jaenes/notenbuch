@@ -115,6 +115,13 @@ function MiniCountdown({ sj }: { sj: Schuljahr }) {
   )
 }
 
+/** Lerngruppen nach Klasse gebündelt: mehrere Fächer stehen zusammen */
+function klassenGruppen(q: ReturnType<typeof useDaten>, sjId: string): Lerngruppe[][] {
+  const m = new Map<string, Lerngruppe[]>()
+  for (const lg of q.lerngruppen(sjId)) m.set(q.klasseId(lg), [...(m.get(q.klasseId(lg)) ?? []), lg])
+  return [...m.values()]
+}
+
 function Seitenleiste({ route }: { route: Route }) {
   const q = useDaten()
   const { oeffnen } = useBlatt()
@@ -138,17 +145,19 @@ function Seitenleiste({ route }: { route: Route }) {
             <span>Schuljahr {sj.name}</span>
             <button className="link sehrklein" onClick={() => oeffnen(<SchuljahrFormular schuljahr={sj} />)}>Notenschluss</button>
           </div>
-          {q.lerngruppen(sj.id).map((lg: Lerngruppe) => (
-            <button key={lg.id} className={'sl-eintrag' + (aktivLg === lg.id ? ' aktiv' : '')} onClick={() => geheZu({ seite: 'lg', id: lg.id })}>
+          {klassenGruppen(q, sj.id).map((fach) => fach.length > 1 && (
+            <div key={'k' + fach[0].id} className="sl-klasse"><strong>{fach[0].name}</strong>{q.istKlassenlehrer(fach[0]) && <span className="klein">Klassenlehrer</span>}</div>
+          )).flatMap((kopf, i) => [kopf, ...klassenGruppen(q, sj.id)[i].map((lg) => (
+            <button key={lg.id} className={'sl-eintrag' + (aktivLg === lg.id ? ' aktiv' : '') + (kopf ? ' sl-fach' : '')} onClick={() => geheZu({ seite: 'lg', id: lg.id })}>
               {lg.symbol
                 ? <span className="sl-symbol" style={{ borderBottom: `3px solid ${FARBEN[lg.farbe] ?? FARBEN.blau}` }}>{lg.symbol}</span>
                 : <span className="punkt" style={{ background: FARBEN[lg.farbe] ?? FARBEN.blau }} />}
               <span style={{ display: 'flex', flexDirection: 'column' }}>
-                <strong>{lg.name}</strong>
-                {(lg.fach || q.abteilung(lg)) && <span className="klein">{[lg.fach, q.abteilung(lg)?.name].filter(Boolean).join(' · ')}</span>}
+                <strong>{kopf ? lg.fach || 'ohne Fach' : lg.name}</strong>
+                {!kopf && (lg.fach || q.abteilung(lg) || q.istKlassenlehrer(lg)) && <span className="klein">{[lg.fach, q.abteilung(lg)?.name, q.istKlassenlehrer(lg) && 'Klassenlehrer'].filter(Boolean).join(' · ')}</span>}
               </span>
             </button>
-          ))}
+          ))])}
           <button className="sl-eintrag link" style={{ color: 'var(--akzent)' }} onClick={() => oeffnen(<LerngruppeFormular schuljahr={sj} />)}>
             ＋ Lerngruppe hinzufügen
           </button>
