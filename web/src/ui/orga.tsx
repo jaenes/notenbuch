@@ -79,6 +79,7 @@ function OrgaBlatt({ id, lgId, neu }: { id: string; lgId: string; neu?: boolean 
   const lg = q.get<Lerngruppe>(lgId)
   if (!s || !lg) return <Blatt titel="–"><p>Gelöscht.</p></Blatt>
   const liste = q.klassenliste(lg)
+  const frei = ORGA_VORSCHLAEGE.filter((t) => t === s.titel || !q.orgaSpalten(lg).some((x) => x.titel === t))
   const offen = liste.filter((x) => !q.orgaEintrag(s.id, q.person(x))?.erledigt)
   const alle = (an: boolean) => store.alleSchreiben(orgaHaken(q, s, liste.map((x) => q.person(x)), an))
   const kopieren = async () => {
@@ -91,6 +92,9 @@ function OrgaBlatt({ id, lgId, neu }: { id: string; lgId: string; neu?: boolean 
         <Zeile><input className="links" autoFocus={neu} onFocus={(e) => neu && e.target.select()} value={s.titel} aria-label="Titel" placeholder="z. B. Kopiergeld eingesammelt" onChange={(e) => store.aendern(s, { titel: e.target.value })} /></Zeile>
         <Zeile label="Frist (optional)"><input type="date" value={s.frist ?? ''} onChange={(e) => store.aendern(s, { frist: e.target.value || undefined })} /></Zeile>
       </Gruppe>
+      {neu && frei.length > 0 && <div className="orga-vorschlaege im-blatt" role="group" aria-label="Vorschläge für den Titel">
+        {frei.map((t) => <button key={t} className={'knopf' + (t === s.titel ? ' primaer' : '')} aria-pressed={t === s.titel} onClick={() => store.aendern(s, { titel: t })}>{t}</button>)}
+      </div>}
       <Gruppe titel={offen.length ? `Noch offen: ${offen.length} von ${liste.length}` : 'Alle erledigt'}>
         {offen.length > 0 && <div className="zeile"><span className="klein">{offen.map((x) => `${x.vorname} ${x.nachname}`).join(', ')}</span></div>}
         <div className="zeile knopfreihe">

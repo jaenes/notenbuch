@@ -8,11 +8,11 @@ import { skalaName, zahlText, type Notenskala } from '../kern/notenformat'
 import { runden } from '../kern/rechner'
 import { geheZu } from '../App'
 import { GewichtBlatt } from './leistung'
-import { SymbolWahl } from './symbol'
+import { SymbolBild, SymbolWahl } from './symbol'
 import { VorlagenAuswahl, VorlagenBlatt } from './notenschluessel'
 import { ausVorlage, passendeVorlage } from '../kern/vorlagen'
 
-export function Gewichtung({ lg }: { lg: Lerngruppe }) {
+export function Einstellungen({ lg }: { lg: Lerngruppe }) {
   const q = useDaten()
   const { oeffnen } = useBlatt()
   const kats = q.kategorien(lg.id)
@@ -134,8 +134,8 @@ export function Gewichtung({ lg }: { lg: Lerngruppe }) {
         </Zeile>
         <div className="zeile"><span className="sehrklein">Notenschluss: {[1, 2].map((h) => { const d = q.notenschluss(lg, h as 1 | 2); return `${h}. HJ ${d ? d.split('-').reverse().join('.') : '–'}` }).join(' · ')}
           {' '}– Abteilungen legst du beim Schuljahr an (Seitenleiste → „Notenschluss“).</span></div>
-        <Zeile label="Symbol"><span style={{ fontSize: 22 }}>{lg.symbol ?? '–'}</span></Zeile>
-        <SymbolWahl wert={lg.symbol} setze={(sym) => setze({ symbol: sym })} />
+        <Zeile label="Symbol">{lg.symbol ? <SymbolBild symbol={lg.symbol} farbe={FARBEN[lg.farbe]} groesse={34} /> : <span>–</span>}</Zeile>
+        <SymbolWahl farbe={FARBEN[lg.farbe]} wert={lg.symbol} setze={(sym) => setze({ symbol: sym })} />
         <Zeile><button className="link" style={{ color: 'var(--rot)' }} onClick={() => {
           if (bestaetigen(q.klasse(lg).length > 1 ? `Nur das Fach „${lg.fach || lg.name}“ der ${lg.name} mit allen Noten löschen? Die anderen Fächer der Klasse bleiben.` : `Lerngruppe „${lg.name}“ mit allen Schülern und Noten löschen?`)) { store.loeschen(lg.id); geheZu({ seite: 'start' }) }
         }}>Lerngruppe löschen</button></Zeile>

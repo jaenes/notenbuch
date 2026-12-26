@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Blatt, Gruppe, Schalter, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
-import { SymbolWahl, symbolVorschlag } from './symbol'
+import { SymbolBild, SymbolWahl, symbolVorschlag } from './symbol'
 import { BUNDESLAENDER, Schulkalender, ferienLaden, type Ferien } from '../kern/schultage'
 import { heuteISO } from '../kern/notenschluss'
 import { store, useDaten } from '../daten/store'
@@ -66,7 +66,7 @@ export function SchuljahrFormular({ schuljahr }: { schuljahr?: Schuljahr }) {
         <Zeile label="2. Halbjahr"><input type="date" value={hj2} onChange={(e) => setHj2(e.target.value)} /></Zeile>
         {hj2 && <div className="zeile"><span className="sehrklein">{vorschau(hj2)}</span></div>}
       </Gruppe>
-      <Gruppe titel="Abteilungen" unter="Haben Abteilungen unterschiedliche Notenschlusstermine, lege sie hier an. Jede Lerngruppe ordnest du dann unter „Gewichtung → Lerngruppe“ (oder beim Anlegen) einer Abteilung zu. Leeres Datum = Standardtermin oben.">
+      <Gruppe titel="Abteilungen" unter="Haben Abteilungen unterschiedliche Notenschlusstermine, lege sie hier an. Jede Lerngruppe ordnest du dann unter „Einstellungen → Lerngruppe“ (oder beim Anlegen) einer Abteilung zu. Leeres Datum = Standardtermin oben.">
         {abteilungen.map((a, i) => (
           <div key={a.id} className="abteilung-block">
             <div className="zeile">
@@ -194,7 +194,7 @@ export function LerngruppeFormular({ schuljahr, klasseVon }: { schuljahr: Schulj
             {schluesselListe.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
         </Zeile>
-        <Zeile label="Symbol"><span style={{ fontSize: 22 }}>{sym ?? '–'}</span></Zeile>
+        <Zeile label="Symbol">{sym ? <SymbolBild symbol={sym} groesse={34} /> : <span>–</span>}</Zeile>
         <SymbolWahl wert={sym} setze={(s) => { setSymbol(s); setSymbolGewaehlt(true) }} />
         <Zeile label="Farbe">
           <span style={{ display: 'flex', gap: 8 }}>
@@ -204,7 +204,7 @@ export function LerngruppeFormular({ schuljahr, klasseVon }: { schuljahr: Schulj
           </span>
         </Zeile>
       </Gruppe>
-      <Gruppe titel="Gewichtung" unter="Kategorien und Gewichte kannst du jederzeit unter „Gewichtung“ ändern und beliebig viele hinzufügen.">
+      <Gruppe titel="Gewichtung" unter="Kategorien und Gewichte kannst du jederzeit unter „Einstellungen“ ändern und beliebig viele hinzufügen.">
         <Zeile>
           <select style={{ maxWidth: '100%', textAlign: 'left', color: 'var(--text)' }} value={vorlage} onChange={(e) => setVorlage(Number(e.target.value))}>
             {VORLAGEN.map(([n], i) => <option key={i} value={i}>{n}</option>)}

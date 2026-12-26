@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { Gruppe, Segment, useBlatt } from './basis'
 import { tageBis, heuteISO, kurzDatum, type Punkt } from '../kern/notenschluss'
 import { aktuellesHalbjahrAus } from '../daten/abfragen'
-import type { Lerngruppe, Schuljahr } from '../daten/modell'
+import { FARBEN, type Lerngruppe, type Schuljahr } from '../daten/modell'
+import { SymbolBild } from './symbol'
 import { geheZu } from '../App'
 import { SchuljahrFormular } from './formulare'
 import { LeistungDetail, LeistungFormular } from './leistung'
@@ -46,7 +47,7 @@ export function GesamtAnstehend({ zurueck }: { zurueck: boolean }) {
                     {t.lerngruppen.map((lg) => {
                       const punkte = q.anstehend(lg, q.halbjahrVon(lg)).slice(1).filter((p) => p.dringlichkeit >= 1)
                       return (
-                        <Gruppe key={lg.id} titel={<button className="link" onClick={() => geheZu({ seite: 'lg', id: lg.id })}>{lg.symbol ? `${lg.symbol} ` : ''}{lg.name}{lg.fach ? ` · ${lg.fach}` : ''} ›</button>}>
+                        <Gruppe key={lg.id} titel={<button className="link" onClick={() => geheZu({ seite: 'lg', id: lg.id })}>{lg.symbol && <span className="lg-symbol"><SymbolBild symbol={lg.symbol} farbe={FARBEN[lg.farbe]} groesse={22} /></span>}{lg.name}{lg.fach ? ` · ${lg.fach}` : ''} ›</button>}>
                           {punkte.length ? punkte.map((p, i) => <PunktZeile key={i} p={p} />)
                             : <div className="hinweis"><span>✅</span><span style={{ color: 'var(--gruen)' }}>Alles erledigt</span></div>}
                         </Gruppe>

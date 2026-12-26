@@ -1,5 +1,6 @@
 // Notenbuch als App mit eigenem Icon (Dock, Launchpad, Home-Bildschirm)
 
+import { WerkzeugBild } from './symbol'
 import { useSyncExternalStore } from 'react'
 import { Blatt, Gruppe, useBlatt, zeigeHinweis } from './basis'
 
@@ -26,7 +27,7 @@ export function InstallierenKnopf() {
     await e.userChoice
     setze(null) // das Ereignis lässt sich nur einmal verwenden
   }
-  return <button className="sl-eintrag" onClick={klick}><span className="sl-symbol" aria-hidden>📲</span> Als App installieren</button>
+  return <button className="sl-eintrag" onClick={klick}><WerkzeugBild art="laden" /> Als App installieren</button>
 }
 
 function InstallHilfe() {

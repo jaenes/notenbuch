@@ -524,3 +524,34 @@ table.orga .zelle { width: 100%; }
 .namen-suche input.feld { width: 100%; box-sizing: border-box; padding-right: 32px; font-size: 16px; }
 .namen-suche button { position: absolute; right: 2px; top: 0; bottom: 0; width: 30px; border: 0; background: none; color: var(--text2); }
 @media (max-width: 480px) { .namen-nach { display: none; } .kopf .namen-leiste .segment button { flex: 0 0 auto; padding: 5px 8px; } }
+
+/* Fachsymbole und Werkzeugbilder */
+.sym-svg { width: 100%; height: 100%; display: block; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.sym-svg .sf { fill: currentColor; fill-opacity: 0.28; }
+.sym-svg .sp { fill: currentColor; stroke: none; }
+.sym-svg .st { fill: currentColor; stroke: none; font-weight: 800; font-family: inherit; }
+.sym-kachel { --kachel: var(--akzent); display: inline-flex; align-items: center; justify-content: center; flex: none; vertical-align: middle; color: #fff; line-height: 1; font-weight: 800;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--kachel) 82%, #fff), color-mix(in srgb, var(--kachel) 84%, #000)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.sym-kachel .sym-svg { width: 74%; height: 74%; }
+.sl-werkzeug { display: inline-flex; color: var(--akzent); width: 24px; height: 24px; }
+.sl-eintrag.aktiv .sl-werkzeug { color: inherit; }
+.fach { display: inline-flex; align-items: center; gap: 7px; }
+.symbol-gitter { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+.symbol-gitter .sym { height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.orga-vorschlaege.im-blatt { justify-content: flex-start; max-width: none; margin: 0 0 18px; }
+.orga-vorschlaege.im-blatt .knopf { font-size: 14px; }
+
+/* Startanimation */
+.start { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 32px; text-align: center;
+  background: var(--bg); color: var(--text); cursor: pointer; transition: opacity 0.35s; }
+.start.geht { opacity: 0; pointer-events: none; }
+.start-logo { width: 112px; height: 112px; fill: none; stroke-linecap: round; stroke-linejoin: round; animation: start-auf 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.start-heft { fill: var(--akzent); }
+.start-ringe { stroke: var(--text3); stroke-width: 4; }
+.start-n { stroke: #fff; stroke-width: 7; stroke-dasharray: 1; animation: start-schreiben 0.8s 0.45s ease-in-out both; }
+.start-spruch { margin: 0; max-width: 24em; font-size: clamp(20px, 3.2vw, 30px); line-height: 1.35; font-weight: 600; text-wrap: balance; animation: start-text 0.6s 1s ease-out both; }
+.start-hinweis { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); font-size: 13px; color: var(--text2); animation: start-text 0.5s 1.6s both; }
+@keyframes start-auf { from { opacity: 0; transform: scale(0.7) rotate(-6deg); } }
+@keyframes start-schreiben { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes start-text { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .start-logo, .start-n, .start-spruch, .start-hinweis { animation: none; } }

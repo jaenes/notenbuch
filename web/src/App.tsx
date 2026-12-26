@@ -14,6 +14,8 @@ import { RasterBlatt } from './ui/raster'
 import { UebernahmeWaechter } from './ui/uebernahme'
 import { KiBlatt, KiWaechter } from './ui/ki'
 import { InstallierenKnopf } from './ui/installieren'
+import { SymbolBild, WerkzeugBild } from './ui/symbol'
+import { StartBlatt, Startanimation } from './ui/start'
 import { beispieldatenAnlegen } from './daten/beispiel'
 
 // Mini-Router über den Hash (funktioniert auf GitHub Pages ohne Server-Konfiguration)
@@ -50,6 +52,7 @@ export function App() {
       <UpdateKarte />
       <UebernahmeWaechter />
       <KiWaechter />
+      <Startanimation />
     </BlattStapel>
   )
 }
@@ -135,7 +138,7 @@ function Seitenleiste({ route }: { route: Route }) {
         <button className="symbol" aria-label="Neues Schuljahr" title="Neues Schuljahr" onClick={() => oeffnen(<SchuljahrFormular />)}>＋</button>
       </div>
       <button className={'sl-eintrag' + (route.seite === 'anstehend' ? ' aktiv' : '')} onClick={() => geheZu({ seite: 'anstehend' })}>
-        <span aria-hidden>🗓</span> Anstehend
+        <WerkzeugBild art="kalender" /> Anstehend
       </button>
       <SyncAnzeige />
       {!breit && schuljahre[0] && <MiniCountdown sj={schuljahre[0]} />}
@@ -150,7 +153,7 @@ function Seitenleiste({ route }: { route: Route }) {
           )).flatMap((kopf, i) => [kopf, ...klassenGruppen(q, sj.id)[i].map((lg) => (
             <button key={lg.id} className={'sl-eintrag' + (aktivLg === lg.id ? ' aktiv' : '') + (kopf ? ' sl-fach' : '')} onClick={() => geheZu({ seite: 'lg', id: lg.id })}>
               {lg.symbol
-                ? <span className="sl-symbol" style={{ borderBottom: `3px solid ${FARBEN[lg.farbe] ?? FARBEN.blau}` }}>{lg.symbol}</span>
+                ? <SymbolBild symbol={lg.symbol} farbe={FARBEN[lg.farbe] ?? FARBEN.blau} groesse={30} />
                 : <span className="punkt" style={{ background: FARBEN[lg.farbe] ?? FARBEN.blau }} />}
               <span style={{ display: 'flex', flexDirection: 'column' }}>
                 <strong>{kopf ? lg.fach || 'ohne Fach' : lg.name}</strong>
@@ -167,16 +170,16 @@ function Seitenleiste({ route }: { route: Route }) {
         <>
           <div className="sl-abschnitt"><span>Werkzeuge</span></div>
           <button className="sl-eintrag" onClick={() => oeffnen(<KiBlatt />)}>
-            <span className="sl-symbol" aria-hidden>✨</span> Noten mit KI eintragen
+            <WerkzeugBild art="funken" /> Noten mit KI eintragen
           </button>
           <button className="sl-eintrag" onClick={() => oeffnen(<VorlagenBlatt />)}>
-            <span className="sl-symbol" aria-hidden>📏</span> Notenschlüssel
+            <WerkzeugBild art="lineal" /> Notenschlüssel
           </button>
         </>
       )}
       {schuljahre.length > 0 && (
         <button className="sl-eintrag" onClick={() => oeffnen(<RasterBlatt />)}>
-          <span className="sl-symbol" aria-hidden>🧩</span> Bewertungsraster
+          <WerkzeugBild art="puzzle" /> Bewertungsraster
         </button>
       )}
       {schuljahre.length === 0 && (
@@ -186,6 +189,7 @@ function Seitenleiste({ route }: { route: Route }) {
           <p><button className="knopf" onClick={() => geheZu({ seite: 'lg', id: beispieldatenAnlegen() })}>Beispieldaten ausprobieren</button></p>
         </div>
       )}
+      <button className="sl-eintrag" onClick={() => oeffnen(<StartBlatt />)}><WerkzeugBild art="start" /> Startspruch</button>
       <InstallierenKnopf />
       <VersionZeile />
     </nav>

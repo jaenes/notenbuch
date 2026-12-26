@@ -67,7 +67,8 @@ export const klasseAendern = (q: Abfragen, lg: Lerngruppe, a: Partial<Pick<Lerng
 
 // ---------- Orga-Spalten ----------
 
-export const ORGA_VORSCHLAEGE = ['Kopiergeld eingesammelt', 'Einverständnis Fotos', 'Kontaktdaten aktuell', 'Elternbrief zurück', 'Bücher ausgegeben', 'Zeugnis unterschrieben']
+export const ORGA_VORSCHLAEGE = ['Kopiergeld eingesammelt', 'Einverständnis Fotos', 'Kontaktdaten aktuell', 'Elternbrief zurück', 'Bücher ausgegeben', 'Zeugnis unterschrieben',
+  'Klassenfahrt bezahlt', 'Entschuldigung abgegeben', 'Belehrung unterschrieben', 'Schülerausweis']
 
 /** Setzt den Haken für eine oder mehrere Personen; nur echte Änderungen werden geschrieben. */
 export function orgaHaken(q: Abfragen, spalte: OrgaSpalte, personen: string[], erledigt: boolean): Datensatz[] {

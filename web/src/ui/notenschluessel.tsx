@@ -86,7 +86,7 @@ export function VorlagenBlatt() {
   return (
     <Blatt titel="Notenschlüssel" rechts={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
       <Gruppe titel="Mitgeliefert">{alle.filter((v) => v.fest).map(zeile)}</Gruppe>
-      <Gruppe titel="Eigene" unter="Eigene Vorlagen werden mit deinen Geräten synchronisiert. Zuweisen kannst du sie pro Lerngruppe (Gewichtung → Notenschlüssel) oder pro Leistung.">
+      <Gruppe titel="Eigene" unter="Eigene Vorlagen werden mit deinen Geräten synchronisiert. Zuweisen kannst du sie pro Lerngruppe (Einstellungen → Notenschlüssel) oder pro Leistung.">
         {alle.filter((v) => !v.fest).map(zeile)}
         <div className="zeile"><button className="link" onClick={() => oeffnen(<VorlageEditor neu="note1bis6" />)}>＋ Neuer Schlüssel (Noten 1–6)</button></div>
         <div className="zeile"><button className="link" onClick={() => oeffnen(<VorlageEditor neu="punkte15" />)}>＋ Neuer Schlüssel (Punkte 0–15)</button></div>
