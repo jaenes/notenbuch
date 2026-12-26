@@ -9,10 +9,11 @@ import { SchluesselTabelle, VorlagenAuswahl } from './notenschluessel'
 import { heuteISO } from '../kern/notenschluss'
 import { EintragBlatt, eintragSetzen } from './eintrag'
 import { RasterAnsicht, RasterBlatt } from './raster'
+import { GewichteFelder, GewichtungZeile, gewichtungText } from './rastergewichtung'
 import { HelpPlan } from './help'
 import { TeamListe } from './teams'
 import { rasterListe, wirksam } from '../daten/rasterbewertung'
-import type { RasterDef } from '../kern/raster'
+import { gewichtungGueltig, offeneKriterien, type RasterDef } from '../kern/raster'
 import { StatusMarke } from './statusmarke'
 import { statusKurz, zaehlt, type Eintragsstatus } from '../kern/rechner'
 import { SpiegelTabelle } from './notenspiegel'
@@ -79,6 +80,7 @@ export function LeistungDetail({ id }: { id: string }) {
       {l.art === 'raster' && l.raster && (
         <details className="raster-info"><summary>Raster: <strong>{l.raster.name}</strong> · {l.raster.kriterien.length} Kriterien</summary><RasterAnsicht r={l.raster} /></details>
       )}
+      {l.art === 'raster' && l.raster && <Gruppe>{rasterListe(l).map((r, nr, alle) => <GewichtungZeile key={nr} leistungId={l.id} r={r} nr={nr} mitName={alle.length > 1} />)}</Gruppe>}
       {l.art === 'raster' && l.raster && <TeamListe l={l} lg={lg} />}
       {l.art !== 'help' && <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : l.art === 'raster' ? 'Bewerten' : 'Noten erfassen'}
         unter={l.art === 'raster' ? 'Schüler antippen und die Stufen je Kriterium anklicken. Fehlen (entschuldigt, NF6/NF00, NF) stellst du dort oben ein.' : l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'
@@ -139,7 +141,7 @@ function ErfassungsZeile({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schuele
           {(() => {
             const w = wirksam(l, s.id, e)
             const n = w.wahl.filter((x) => x != null).length
-            const teile = [w.team ? `👥 ${w.team.name}` : '', rasterListe(l).length > 1 ? w.r.name : '', n > 0 && n < w.r.kriterien.length ? `${n}/${w.r.kriterien.length} Kriterien` : ''].filter(Boolean)
+            const teile = [w.team ? `👥 ${w.team.name}` : '', rasterListe(l).length > 1 ? w.r.name : '', n > 0 && offeneKriterien(w.r, w.wahl) > 0 ? `${n}/${w.r.kriterien.length} Kriterien` : ''].filter(Boolean)
             return teile.length ? <div className="sehrklein">{teile.join(' · ')}</div> : null
           })()}</div>
         {e && <StatusMarke e={e} regeln={regeln} />}
@@ -192,7 +194,7 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art:
   const rasterGesperrt = !!leistung?.raster && q.eintraegeVon(leistung.id).some((e) => e.rasterWahl?.some((w) => w != null))
   const rasterListe = q.rastervorlagen()
   const [schluesselOffen, setSchluesselOffen] = useState(false)
-  const gueltig = titel.trim() && kategorieId && gewicht != null && gewicht >= 0 && (art === 'note' || art === 'help' || (art === 'raster' ? !!raster : (maxPunkte ?? 0) > 0))
+  const gueltig = titel.trim() && kategorieId && gewicht != null && gewicht >= 0 && (art === 'note' || art === 'help' || (art === 'raster' ? !!raster && gewichtungGueltig(raster) : (maxPunkte ?? 0) > 0))
 
   const sichern = () => {
     const daten = {
@@ -238,6 +240,9 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art:
         {art === 'punkte' && <Zeile label="Gesamtpunkte"><ZahlFeld wert={maxPunkte} setze={setMaxPunkte} platzhalter="z. B. 48" /></Zeile>}
         <Zeile label="Gewicht in der Kategorie"><ZahlFeld wert={gewicht} setze={setGewicht} platzhalter="1" /></Zeile>
       </Gruppe>
+      {art === 'raster' && raster && !leistung?.raster && (
+        <details className="raster-info"><summary>Gewichtung anpassen<div className="sehrklein">{gewichtungText(raster)}</div></summary><GewichteFelder r={raster} setze={setRaster} /></details>
+      )}
       {art === 'punkte' && (
         <Gruppe titel="Notenschlüssel">
           <Zeile label={`Beste Note ab ${zahlText(sortiert(schluessel)[0]?.abProzent)} %, ausreichend ab ${zahlText(bestehen?.abProzent ?? 0)} %`} onClick={() => setSchluesselOffen(!schluesselOffen)}>

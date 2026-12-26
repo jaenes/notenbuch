@@ -1,6 +1,7 @@
 // Raster-Bewertung schreiben: Note je Schüler aus eigener Wahl + ggf. Teamwerten berechnen und speichern.
 
 import { store } from './store'
+import type { Abfragen } from './abfragen'
 import type { Eintrag, Leistung, Lerngruppe } from './modell'
 import { neueId } from './modell'
 import { rasterNote, wirksameWahl, type RasterDef, type RasterTeam, type RasterWahl } from '../kern/raster'
@@ -63,6 +64,40 @@ export function teamLoeschen(l: Leistung, lg: Lerngruppe, id: string) {
 
 export const neuesTeam = (l: Leistung, rasterNr = 0): RasterTeam =>
   ({ id: neueId(), name: `Team ${(l.teams?.length ?? 0) + 1}`, mitglieder: [], rasterNr, wahl: [], punkte: [] })
+
+const mitRaster = (l: Leistung, nr: number, r: RasterDef): Leistung =>
+  nr === 0 ? { ...l, raster: r } : { ...l, weitereRaster: (l.weitereRaster ?? []).map((x, i) => (i === nr - 1 ? r : x)) }
+
+/**
+ * Welche Noten sich ändern, wenn Raster nr der Spalte durch r (andere Gewichte) ersetzt wird.
+ * sonder = die bisherige Note stammt nicht allein aus den Stufen (z. B. Kolloquium in der Methodenbox).
+ */
+export function gewichtungFolgen(q: Abfragen, l: Leistung, lg: Lerngruppe, nr: number, r: RasterDef) {
+  const neuL = mitRaster(l, nr, r)
+  const skala = q.regeln(lg).skala
+  return q.schueler(lg.id).flatMap((s) => {
+    const e = q.eintrag(l.id, s.id)
+    if (!e || e.status !== 'gewertet') return []
+    const w = wirksam(neuL, s.id, e)
+    // ohne angeklickte Stufen gibt es nichts zu rechnen, eine übernommene Note bleibt
+    if (w.nr !== nr || !w.wahl.some((x) => x != null)) return []
+    const neu = rasterNote(w.r, w.wahl, skala, w.punkte)
+    if (neu === e.wert) return []
+    return [{ s, alt: e.wert, neu, fest: e.ueberschreibung != null, sonder: e.wert != null && e.wert !== rasterNote(rasterVon(l, nr)!, w.wahl, skala, w.punkte) }]
+  })
+}
+
+/** Neue Gewichte für ein Raster der Spalte speichern und die betroffenen Noten neu berechnen */
+export function gewichtungAnwenden(leistungId: string, nr: number, r: RasterDef) {
+  const q = store.getSnapshot()
+  const l = q.get<Leistung>(leistungId)
+  const lg = q.get<Lerngruppe>(l?.lerngruppeId)
+  if (!l || !lg) return
+  const folgen = gewichtungFolgen(q, l, lg, nr, r)
+  const neu = mitRaster(l, nr, r)
+  store.aendern(l, nr === 0 ? { raster: neu.raster } : { weitereRaster: neu.weitereRaster })
+  for (const f of folgen) eintragSetzen(l.id, f.s.id, { wert: f.neu })
+}
 
 /** Weiteres Raster zur Spalte hinzufügen, gibt seine Nr. zurück */
 export function rasterHinzufuegen(l: Leistung, r: RasterDef): number {

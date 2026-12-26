@@ -720,3 +720,8 @@ input[type=radio] { accent-color: var(--akzent); }
 .start:has(.zier-helpdesk) .start-hinweis { bottom: max(24px, env(safe-area-inset-bottom)); }
 .design-bild .zier-helpdesk { inset: 0; height: 100%; background-size: 88px auto, 104px auto; background-position: -26px 84px, calc(100% - 8px) 58px; }
 @media (max-width: 700px) { .start .zier-helpdesk { background-size: 170px auto, 60vw auto; } .start .zier-helpdesk { background-position: -40px -30px, calc(100% - 12px) calc(100% - 70px); } }
+
+/* Raster: Gewichtung anpassen */
+.rg-zeile .knopf { padding: 0; width: 34px; height: 34px; flex: none; font-size: 18px; }
+.zeile.rg-zeile input.zahl { flex: none; width: 50px; min-width: 0; text-align: center; padding-left: 0; padding-right: 0; }
+.rg-hinweis { color: var(--text2); font-size: 13px; line-height: 1.35; margin: 6px 14px 0; }

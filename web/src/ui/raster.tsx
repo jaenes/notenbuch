@@ -3,7 +3,7 @@ import { store, useDaten } from '../daten/store'
 import type { Rastervorlage } from '../daten/modell'
 import { Blatt, Gruppe, ZahlFeld, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
 import { zahlText, dezimal, type Notenskala } from '../kern/notenformat'
-import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, ebeneVon, type Ebene, STUFEN, anteile, leeresRaster, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
+import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, ebeneVon, type Ebene, STUFEN, anteile, leeresRaster, offeneKriterien, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
 import { METHODENBOX_URL, methodenboxRasterUebernehmen } from '../daten/methodenbox'
 
 const ohneBasis = (v: Rastervorlage): RasterDef => ({ name: v.name, quelle: v.quelle, methodeId: v.methodeId, bereiche: v.bereiche, kriterien: v.kriterien })
@@ -196,7 +196,7 @@ export function RasterTabelle({ r, wahl = [], punkte = [], skala, setze, anzeige
                 const gesperrt = !!nur && ebeneVon(k) !== nur
                 return (
                   <tr key={k.id} className={gesperrt ? 'gesperrt' : ''}>
-                    <td className="krit">{k.titel}<small>{dezimal(a[i], 1)} %</small>
+                    <td className="krit">{k.titel}<small>{a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht'}</small>
                       <span className={`ebene-tag ${ebeneVon(k)}`}>{ebeneVon(k) === 'gruppe' ? 'Team' : 'Einzeln'}</span>
                       {art === 'abweichend' && <span className="abw">für diese Person abweichend {setze && <button type="button" onClick={() => { const ww = [...wahl]; ww[i] = null; setze(ww, punkte) }}>↺ Teamwert</button>}</span>}
                     </td>
@@ -248,7 +248,7 @@ export function RasterBewertung(props: Parameters<typeof RasterTabelle>[0] & { e
   const { r, skala, anzeige, ergebnis = true } = props
   const w = anzeige?.wahl ?? props.wahl ?? []
   const n = rasterNote(r, w, skala, anzeige?.punkte ?? props.punkte)
-  const offen = r.kriterien.filter((_, i) => w[i] == null).length
+  const offen = offeneKriterien(r, w)
   return (
     <>
       {ergebnis && <RasterErgebnis titel={skala === 'punkte15' ? 'Punkte' : 'Note'} note={n} skala={skala}

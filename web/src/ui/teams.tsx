@@ -5,7 +5,8 @@ import { store, useDaten } from '../daten/store'
 import type { Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Blatt, Gruppe, Note, Zeile, bestaetigen, useBlatt } from './basis'
 import { RasterBewertung, RasterErgebnis, RasterTabelle } from './raster'
-import { anteile, ebeneVon, rasterNote, type RasterTeam } from '../kern/raster'
+import { GewichtungZeile, RasterGewichtungBlatt } from './rastergewichtung'
+import { anteile, ebeneVon, offeneKriterien, rasterNote, type RasterTeam } from '../kern/raster'
 import { dezimal } from '../kern/notenformat'
 import { neuesTeam, rasterHinzufuegen, rasterListe, schuelerRasterSetzen, teamLoeschen, teamSpeichern, teamVon, wirksam } from '../daten/rasterbewertung'
 
@@ -52,6 +53,7 @@ export function RasterEintrag({ l, lg, s, nachtermin, fertig }: { l: Leistung; l
             schuelerRasterSetzen(store.getSnapshot().get<Leistung>(l.id)!, lg, s.id, { rasterNr: nr, wahl: [], punkte: [] })
           }} />
         </Zeile>
+        <GewichtungZeile leistungId={l.id} r={w.r} nr={w.nr} />
         <Zeile label="Team">
           {w.team
             ? <button className="link" onClick={() => oeffnen(<TeamBlatt leistungId={l.id} teamId={w.team!.id} />)}>👥 {w.team.name} ›</button>
@@ -68,7 +70,7 @@ export function RasterEintrag({ l, lg, s, nachtermin, fertig }: { l: Leistung; l
 /** Team bewerten wie in der Methodenbox: Reiter „👥 Team“ und je Mitglied */
 export function TeamBlatt({ leistungId, teamId }: { leistungId: string; teamId?: string }) {
   const q = useDaten()
-  const { schliessen } = useBlatt()
+  const { schliessen, oeffnen } = useBlatt()
   const l = q.get<Leistung>(leistungId)
   const lg = q.get<Lerngruppe>(l?.lerngruppeId)
   const [id] = useState(() => teamId ?? (l ? neuesTeam(l).id : ''))
@@ -83,12 +85,12 @@ export function TeamBlatt({ leistungId, teamId }: { leistungId: string; teamId?:
   const alle = q.schueler(lg.id)
   const a = anteile(r)
   const anteilTeam = r.kriterien.reduce((sum, k, i) => sum + (ebeneVon(k) === 'gruppe' ? a[i] : 0), 0)
-  const teamOffen = r.kriterien.filter((k, i) => ebeneVon(k) === 'gruppe' && team.wahl[i] == null).length
+  const teamOffen = offeneKriterien(r, team.wahl, 'gruppe')
   const person = (sid: string) => {
     const e = q.eintrag(l.id, sid)
     const w = wirksam(l, sid, e)
     const nur = (eb: 'gruppe' | 'einzeln') => rasterNote(r, w.wahl.map((x, i) => (ebeneVon(r.kriterien[i]) === eb ? x : null)), skala, w.punkte)
-    return { e, w, note: e && e.status !== 'gewertet' ? undefined : rasterNote(r, w.wahl, skala, w.punkte), offen: w.wahl.filter((x) => x == null).length,
+    return { e, w, note: e && e.status !== 'gewertet' ? undefined : rasterNote(r, w.wahl, skala, w.punkte), offen: offeneKriterien(r, w.wahl),
       abw: w.art.filter((x) => x === 'abweichend').length, nG: nur('gruppe'), nE: nur('einzeln') }
   }
   const nt = (n?: number) => (n == null ? '–' : skala === 'punkte15' ? String(Math.round(n)) : n.toFixed(2).replace('.', ','))
@@ -104,6 +106,7 @@ export function TeamBlatt({ leistungId, teamId }: { leistungId: string; teamId?:
           if (nr !== team.rasterNr && team.wahl.some((x) => x != null) && !bestaetigen('Anderes Raster für das Team? Die bisherigen Teamwerte werden verworfen.')) return
           speichern({ rasterNr: nr, wahl: [], punkte: [] })
         }} />
+        <button className="knopf" onClick={() => oeffnen(<RasterGewichtungBlatt leistungId={l.id} nr={team.rasterNr} />)}>Gewichtung anpassen</button>
         <button className="knopf" onClick={() => setMitgliederOffen(!mitgliederOffen)}>{mitgliederOffen ? 'Mitglieder fertig' : 'Mitglieder bearbeiten'}</button>
         <span style={{ flex: 1 }} />
         <button className="knopf gefahr" onClick={() => {

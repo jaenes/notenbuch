@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anteile, ausMethodenbox, rasterAusJson, rasterNote, textZuB64url, uebergabeLesen, uebergabeNote, type RasterDef } from '../src/kern/raster'
+import { anteile, ausMethodenbox, bereichProzentSetzen, gewichteAus, gewichtungGueltig, gleicheGewichte, offeneKriterien, rasterAusJson, rasterNote, textZuB64url, uebergabeLesen, uebergabeNote, type RasterDef } from '../src/kern/raster'
 
 const r: RasterDef = {
   name: 'Test',
@@ -110,5 +110,34 @@ describe('Teams', () => {
   })
   it('ohne Team nur eigene Wahl', () => {
     expect(wirksameWahl(p, [0]).wahl).toEqual([0, null, null])
+  })
+})
+
+describe('Gewichtung anpassen', () => {
+  it('zwei Bereiche ergänzen sich auf 100, Werte bleiben zwischen 0 und 100', () => {
+    expect(bereichProzentSetzen(r, 0, 60).bereiche.map((b) => b.prozent)).toEqual([60, 40])
+    expect(bereichProzentSetzen(r, 1, 33.3).bereiche.map((b) => b.prozent)).toEqual([66.7, 33.3])
+    expect(bereichProzentSetzen(r, 0, 120).bereiche.map((b) => b.prozent)).toEqual([100, 0])
+    const drei = { ...r, bereiche: [...r.bereiche, { id: 'x', name: 'X', prozent: 0 }] }
+    expect(gewichtungGueltig(bereichProzentSetzen(drei, 2, 10))).toBe(false)
+  })
+  it('Note folgt den neuen Gewichten auf beiden Ebenen', () => {
+    expect(rasterNote(r, [0, 2, 4], 'note1bis6')).toBe(2.5)
+    expect(rasterNote(bereichProzentSetzen(r, 0, 50), [0, 2, 4], 'note1bis6')).toBe(3.33)
+    const gleich = { ...r, kriterien: r.kriterien.map((k) => ({ ...k, gewicht: 1 })) }
+    expect(rasterNote(gleich, [0, 2, 4], 'note1bis6')).toBe(2.75)
+  })
+  it('Gewicht 0 zählt nicht und gilt nicht als offen', () => {
+    const ohneB = { ...r, kriterien: r.kriterien.map((k) => (k.id === 'b' ? { ...k, gewicht: 0 } : k)) }
+    expect(anteile(ohneB)).toEqual([75, 0, 25])
+    expect(offeneKriterien(ohneB, [0, null, 4])).toBe(0)
+    expect(offeneKriterien(r, [0, null, 4])).toBe(1)
+    expect(gewichtungGueltig({ ...r, kriterien: r.kriterien.map((k) => ({ ...k, gewicht: 0 })) })).toBe(false)
+  })
+  it('Vorlagengewichte nur bei gleichem Aufbau', () => {
+    const anders = bereichProzentSetzen(r, 0, 40)
+    expect(gleicheGewichte(anders, r)).toBe(false)
+    expect(gleicheGewichte(gewichteAus(anders, r)!, r)).toBe(true)
+    expect(gewichteAus(anders, { ...r, kriterien: r.kriterien.slice(1) })).toBeUndefined()
   })
 })

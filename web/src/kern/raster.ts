@@ -93,7 +93,35 @@ export function rasterNote(r: RasterDef, wahl: RasterWahl, skala: Notenskala, pu
   return skala === 'punkte15' ? Math.round(roh) : Math.round(roh * 100) / 100
 }
 
-export const vollstaendig = (r: RasterDef, wahl?: RasterWahl) => !!wahl && r.kriterien.every((_, i) => wahl[i] != null)
+/** Anzahl der noch nicht bewerteten Kriterien (Gewicht 0 zählt nicht mit) */
+export function offeneKriterien(r: RasterDef, wahl: RasterWahl, ebene?: Ebene): number {
+  const a = anteile(r)
+  return r.kriterien.filter((k, i) => a[i] > 0 && wahl[i] == null && (!ebene || ebeneVon(k) === ebene)).length
+}
+
+export const vollstaendig = (r: RasterDef, wahl?: RasterWahl) => !!wahl && offeneKriterien(r, wahl) === 0
+
+// ---------- Gewichtung anpassen ----------
+
+/** Prozent eines Bereichs setzen; bei genau zwei Bereichen ergänzt der andere auf 100 */
+export function bereichProzentSetzen(r: RasterDef, i: number, prozent: number): RasterDef {
+  const p = Math.min(100, Math.max(0, prozent))
+  const rest = Math.round((100 - p) * 100) / 100
+  return { ...r, bereiche: r.bereiche.map((b, j) => (j === i ? { ...b, prozent: p } : r.bereiche.length === 2 ? { ...b, prozent: rest } : b)) }
+}
+
+/** Bereiche ergeben 100 % und mindestens ein Kriterium zählt */
+export const gewichtungGueltig = (r: RasterDef) => Math.abs(r.bereiche.reduce((s, b) => s + b.prozent, 0) - 100) < 0.01 && anteile(r).some((x) => x > 0)
+
+export const gleicheGewichte = (a: RasterDef, b: RasterDef) =>
+  a.bereiche.every((x, i) => x.prozent === b.bereiche[i]?.prozent) && a.kriterien.every((x, i) => x.gewicht === b.kriterien[i]?.gewicht)
+
+/** Raster mit den Gewichten einer Vorlage; undefined, wenn Bereiche oder Kriterien nicht mehr zusammenpassen */
+export function gewichteAus(r: RasterDef, v: RasterDef): RasterDef | undefined {
+  const passt = r.bereiche.length === v.bereiche.length && r.bereiche.every((b, i) => b.id === v.bereiche[i].id)
+    && r.kriterien.length === v.kriterien.length && r.kriterien.every((k, i) => k.titel === v.kriterien[i].titel && k.bereich === v.kriterien[i].bereich)
+  return passt ? { ...r, bereiche: r.bereiche.map((b, i) => ({ ...b, prozent: v.bereiche[i].prozent })), kriterien: r.kriterien.map((k, i) => ({ ...k, gewicht: v.kriterien[i].gewicht })) } : undefined
+}
 
 export function leeresRaster(name = ''): RasterDef {
   return {
