@@ -92,6 +92,7 @@ function eintragLesen(r: Roh): KiEintrag {
     const niveau = text(v?.niveau).toUpperCase()
     const ergebnis = v?.ergebnis === true ? 'bestanden' : v?.ergebnis === false ? 'nicht' : ERGEBNIS[normalisiert(text(v?.ergebnis) || 'offen')]
     if (!/^[ABC]$/.test(niveau) || !ergebnis) fehler.push('Könnensnachweis nicht lesbar')
+    else if (normalisiert(text(v.datum)) === 'unbekannt') e.versuche!.push({ niveau: niveau as HelpNiveau, ergebnis, datum: '' })
     else if (da(v.datum) && !datum(v.datum)) fehler.push(`Datum „${text(v.datum)}“ nicht lesbar`)
     else e.versuche!.push({ niveau: niveau as HelpNiveau, ergebnis, datum: datum(v.datum) })
   }
@@ -166,7 +167,7 @@ Regeln:
   - Art note: "note": "2+", "3-", "2,3" bzw. Notenpunkte "0" bis "15".
   - Art punkte: "punkte": 41.5 (erreichte Punkte, die Note rechnet Notenbuch).
   - Art raster: "raster": { "Kriterium": 2 } mit Stufe 1 (sehr gut) bis 6 (ungenügend).
-  - Art help: "versuch": { "niveau": "A", "ergebnis": "bestanden", "datum": "2026-12-01" } und/oder "zusaetze": ["Heft", "Reflexion", "Handlungsprodukt", "Lernpartner", "Konsolidierung"]. Ergebnis: bestanden, nicht oder offen.
+  - Art help: "versuch": { "niveau": "A", "ergebnis": "bestanden", "datum": "2026-12-01" } und/oder "zusaetze": ["Heft", "Reflexion", "Handlungsprodukt", "Lernpartner", "Konsolidierung"]. Ergebnis: bestanden, nicht oder offen. Mehrere Versuche: "versuche": [ …, … ] in der richtigen Reihenfolge. Steht kein Datum da: "datum": "unbekannt".
   - Gefehlt: "status": "entschuldigt", "unentschuldigt" oder "nf" (nicht feststellbar).
 - Optional je Eintrag: "kommentar".
 - Neue Leistung nur, wenn ich das ausdrücklich sage: "leistung": { "titel": "…", "neu": true, "art": "note" | "punkte" | "help", "kategorie": "…", "datum": "JJJJ-MM-TT", "maxPunkte": 50 }.

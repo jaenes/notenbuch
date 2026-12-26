@@ -49,7 +49,7 @@ function VersuchMarken({ versuche }: { versuche: HelpVersuch[] }) {
   if (!versuche.length) return <span className="sehrklein">noch nicht angetreten</span>
   return (
     <span className="help-marken">
-      {versuche.map((v, i) => <span key={i} className={'help-marke ' + v.ergebnis} title={`${i + 1}. Versuch am ${kurzDatum(v.datum)}`}>{v.niveau} {HELP_ZEICHEN[v.ergebnis]}</span>)}
+      {versuche.map((v, i) => <span key={i} className={'help-marke ' + v.ergebnis} title={`${i + 1}. Versuch ${v.datum ? `am ${kurzDatum(v.datum)}` : '(ohne Datum)'}`}>{v.niveau} {HELP_ZEICHEN[v.ergebnis]}</span>)}
       <span className="sehrklein">{versucheAnzahl(versuche.length)}</span>
     </span>
   )
@@ -116,7 +116,7 @@ export function HelpEintrag({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schu
         {versuche.map((v, i) => (
           <div key={i} className="zeile help-versuch">
             <div className="label">{i + 1}. Versuch · Niveau <strong>{v.niveau}</strong></div>
-            <input type="date" value={v.datum} aria-label={`Datum ${i + 1}. Versuch`} onChange={(ev) => ev.target.value && aendern(i, { datum: ev.target.value })} />
+            <input type="date" value={v.datum} aria-label={`Datum ${i + 1}. Versuch`} title={v.datum ? undefined : 'Datum unbekannt'} onChange={(ev) => ev.target.value && aendern(i, { datum: ev.target.value })} />
             <select value={v.ergebnis} aria-label={`Ergebnis ${i + 1}. Versuch`} onChange={(ev) => aendern(i, { ergebnis: ev.target.value as HelpErgebnis })}>
               <option value="offen">offen</option><option value="bestanden">bestanden</option><option value="nicht">nicht bestanden</option>
             </select>

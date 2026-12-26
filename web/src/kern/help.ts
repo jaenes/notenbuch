@@ -8,6 +8,7 @@ export type HelpErgebnis = 'bestanden' | 'nicht' | 'offen'
 
 export interface HelpVersuch {
   niveau: HelpNiveau
+  /** leer = Datum unbekannt (z. B. aus einem anderen Programm übernommen) */
   datum: string
   ergebnis: HelpErgebnis
 }

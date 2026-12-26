@@ -64,6 +64,10 @@ describe('KI-Schnittstelle', () => {
     expect(p.zeilen[1].textNeu).toContain('3+')
     expect(plan('Brüche', [{ schueler: 'Anna', versuch: { niveau: 'C', ergebnis: 'nicht', datum: '2026-11-01' } }], q).zeilen[0].art).toBe('gleich')
   })
+  it('Könnensnachweis ohne Datum bekommt kein erfundenes', () => {
+    const p = plan('Brüche', [{ schueler: 'Anna', versuche: [{ niveau: 'B', ergebnis: 'nicht', datum: '11.12.2026' }, { niveau: 'A', ergebnis: 'nicht', datum: 'unbekannt' }] }])
+    expect(p.zeilen[0].neu!.versuche!.map((v) => v.datum)).toEqual(['2026-12-11', ''])
+  })
   it('Raster', () => {
     const p = plan('Vortrag', [{ schueler: 'Anna', raster: { inhalt: 2, Sprache: 'befriedigend' } }, { schueler: 'Nr. 2', raster: { Tempo: 1 } }])
     expect(p.zeilen[0].neu).toMatchObject({ rasterWahl: [1, 2], wert: 2.5 })
