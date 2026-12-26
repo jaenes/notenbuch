@@ -43,6 +43,7 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
   return (
     <>
       <div className="kopf lg-kopf" style={{ ['--fach' as string]: FARBEN[lg.farbe] ?? FARBEN.blau }}>
+        <div className="lg-oben">
         {zurueck && <button className="symbol" onClick={() => geheZu({ seite: 'start' })} aria-label="Zurück">‹</button>}
         <SymbolBild symbol={lg.symbol || ersatzSymbol(lg)} farbe={FARBEN[lg.farbe]} groesse={46} />
         <div className="lg-titel">
@@ -61,12 +62,15 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
           ...(lg.prozessnoten ? [[<><WerkzeugBild art="laden" />Prozessnoten aus HeLP Desk (JSON) …</>, () => oeffnen(<DateiImport lg={lg} hj={hj} art="helpdesk" />)] as [ReactNode, () => void]] : []),
           [<><WerkzeugBild art="laden" />Ergebnisse aus Correcto / CSV …</>, () => oeffnen(<DateiImport lg={lg} hj={hj} art="csv" />)],
         ]} />
+        </div>
+        <div className="lg-unten">
         <div className="reiter" role="tablist" aria-label="Bereiche der Lerngruppe">
           {REITER.filter(([k]) => k !== 'orga' || leitet).map(([k, name, bild]) => (
             <button key={k} role="tab" aria-selected={zeige === k} className={zeige === k ? 'an' : ''} onClick={() => setTab(k)}><WerkzeugBild art={bild} /><span>{name}</span></button>
           ))}
         </div>
         {(zeige === 'tabelle' || zeige === 'schueler' || zeige === 'orga') && <NamenLeiste suche={suche} setze={(text) => setFilter({ id, text })} />}
+        </div>
       </div>
       <div className="inhalt">
         {zeige === 'tabelle' && <Tabelle lg={lg} aktuell={hj} suche={suche} />}
