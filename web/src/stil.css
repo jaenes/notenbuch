@@ -222,7 +222,7 @@ table.spiegel.laengs th, table.spiegel.laengs td { border-left: 0; border-right:
 table.noten thead tr.hj-zeile th { height: 34px; }
 table.noten thead tr:nth-child(2) th { top: 34px; }
 .hj-kopf { text-align: left !important; background: var(--flaeche2) !important; border-bottom: 1px solid var(--linie); }
-.hj-kopf.offen { background: var(--akzent-hell) !important; }
+.hj-kopf.offen { background: color-mix(in srgb, var(--akzent) 12%, var(--flaeche)) !important; } /* deckend, sonst scheinen beim Scrollen Noten durch */
 .hj-knopf { position: sticky; left: 160px; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; background: none; font: inherit; font-weight: 600; font-size: 13px; color: var(--text); cursor: pointer; white-space: nowrap; }
 .hj-knopf .pfeil { color: var(--akzent); width: 12px; }
 .hj-knopf .aktuell { font-weight: 500; color: var(--akzent); background: var(--flaeche); border-radius: 8px; padding: 1px 6px; }
