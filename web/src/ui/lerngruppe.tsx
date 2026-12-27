@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { useDaten } from '../daten/store'
 import { FARBEN, type Lerngruppe, type Schuljahr } from '../daten/modell'
 import { Menue, useBlatt } from './basis'
@@ -30,6 +30,12 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
   const [filter, setFilter] = useState({ id, text: '' })
   const suche = filter.id === id ? filter.text : ''
   const hj = lg ? q.halbjahrVon(lg) : 1
+  const fachfarbe = FARBEN[lg?.farbe ?? 'blau'] ?? FARBEN.blau
+  // für die Statusleiste auf dem Handy, siehe stil.css
+  useLayoutEffect(() => {
+    document.body.style.setProperty('--kopf-fach', fachfarbe)
+    return () => { document.body.style.removeProperty('--kopf-fach') }
+  }, [fachfarbe])
 
   if (!lg) {
     return (
@@ -43,7 +49,7 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
   const zeige: Tab = tab === 'orga' && !leitet ? 'tabelle' : tab
   return (
     <>
-      <div className="kopf lg-kopf" style={{ ['--fach' as string]: FARBEN[lg.farbe] ?? FARBEN.blau }}>
+      <div className="kopf lg-kopf" style={{ ['--fach' as string]: fachfarbe }}>
         <div className="lg-oben">
         {zurueck && <button className="symbol" onClick={() => geheZu({ seite: 'start' })} aria-label="Zurück">‹</button>}
         <SymbolBild symbol={lg.symbol || ersatzSymbol(lg)} farbe={FARBEN[lg.farbe]} groesse={46} />

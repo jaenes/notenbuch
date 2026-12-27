@@ -29,6 +29,8 @@ function anwenden(d: Design) {
   hoerer.forEach((f) => f())
 }
 export function designStarten() {
+  // iPhone und iPad melden die App auf dem Home-Bildschirm über navigator.standalone
+  if ((navigator as { standalone?: boolean }).standalone) document.documentElement.dataset.installiert = ''
   try { anwenden(gueltig(localStorage.getItem(SCHLUESSEL))) } catch { anwenden('standard') }
 }
 function designWaehlen(d: Design) {

@@ -725,3 +725,24 @@ input[type=radio] { accent-color: var(--akzent); }
 .rg-zeile .knopf { padding: 0; width: 34px; height: 34px; flex: none; font-size: 18px; }
 .zeile.rg-zeile input.zahl { flex: none; width: 50px; min-width: 0; text-align: center; padding-left: 0; padding-right: 0; }
 .rg-hinweis { color: var(--text2); font-size: 13px; line-height: 1.35; margin: 6px 14px 0; }
+
+/* =================== Handy: Statusleiste ===================
+   Das iPhone färbt die Statusleiste mit der Hintergrundfarbe von body und blendet sie weich in die Seite über.
+   Deshalb bekommt body dort die Farbe, die direkt darunter steht. */
+:root { --leiste: var(--flaeche2); }
+[data-design='wildblumen'], [data-design='eukalyptus'], [data-design='lavendel'] { --leiste: var(--sl-bg); }
+[data-design='schiefer'] { --leiste: #274242; }
+[data-design='carbon'] { --leiste: #121314; }
+[data-design='helpdesk'] { --leiste: #ffffff; }
+.app.schmal { background: var(--bg); }
+.app.schmal > .seitenleiste { border-right: 0; }
+body:has(.app.schmal > .seitenleiste) { background: var(--leiste); }
+body:has(.app.schmal > .hauptbereich) { background: var(--flaeche); }
+body:has(.app.schmal .lg-kopf) { background: color-mix(in srgb, var(--kopf-fach, var(--flaeche)) 14%, var(--flaeche)); }
+.app.schmal .kopf.lg-kopf { background: linear-gradient(color-mix(in srgb, var(--fach) 14%, var(--flaeche)), var(--flaeche)); }
+[data-design='helpdesk'] body:has(.app.schmal):has(.start) { background: #eeeae3; }
+/* Muster läuft unter der Statusleiste weich an */
+[data-design='schiefer'] .app.schmal > .seitenleiste.sl-flaeche, [data-design='carbon'] .app.schmal > .seitenleiste.sl-flaeche {
+  background: linear-gradient(var(--leiste), transparent 64px), linear-gradient(var(--sl-schleier), var(--sl-schleier)), var(--sl-bg); }
+/* installierte App: Abstand, damit die Weichzeichnung des iPhones den Titel nicht erfasst */
+[data-installiert] .app.schmal .sl-titel { padding-top: 26px; }
