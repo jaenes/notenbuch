@@ -9,6 +9,7 @@ import { EintragBlatt } from './eintrag'
 import { personAendern } from '../daten/klasse'
 import { SchuelerHinzufuegen } from './formulare'
 import { versucheAnzahl, versucheText, zusaetzeVon } from '../kern/help'
+import { PdfExport } from './pdfexport'
 import { StatusMarke } from './statusmarke'
 import { geordnet, namePasst } from '../kern/namen'
 import { useOrdnung } from './namen'
@@ -110,6 +111,7 @@ export function SchuelerDetail({ id, hj: hjStart }: { id: string; hj: 1 | 2 }) {
         <Zeile label="Schnitt (ungerundet)"><Note wert={erg.berechneterSchnitt} regeln={regeln} dezimal /></Zeile>
         <Zeile label="Berechnete Zeugnisnote"><Note wert={erg.berechneteZeugnisnote} regeln={regeln} gross /></Zeile>
         <Ueberschreiben s={s} hj={hj} titel="Zeugnisnote von Hand" regeln={regeln} vorschlag={erg.berechneteZeugnisnote} />
+        <Zeile><button className="link" onClick={() => oeffnen(<PdfExport lgId={lg.id} hj={hj} schuelerId={s.id} />)}>Notenblatt als PDF …</button></Zeile>
       </Gruppe>
 
       {erg.kategorien.map((k) => (

@@ -12,6 +12,7 @@ import { LeistungFormular } from './leistung'
 import { LerngruppeFormular, SchuelerHinzufuegen } from './formulare'
 import { OrgaTab } from './orga'
 import { DateiImport } from './importe'
+import { PdfExport } from './pdfexport'
 import { KiBlatt } from './ki'
 import { NamenLeiste } from './namen'
 
@@ -61,6 +62,7 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
           ...(sj ? [[<><WerkzeugBild art="buecher" />Weiteres Fach in dieser Klasse</>, () => oeffnen(<LerngruppeFormular schuljahr={sj} klasseVon={lg} />)] as [ReactNode, () => void]] : []),
           ...(lg.prozessnoten ? [[<><WerkzeugBild art="laden" />Prozessnoten aus HeLP Desk (JSON) …</>, () => oeffnen(<DateiImport lg={lg} hj={hj} art="helpdesk" />)] as [ReactNode, () => void]] : []),
           [<><WerkzeugBild art="laden" />Ergebnisse aus Correcto / CSV …</>, () => oeffnen(<DateiImport lg={lg} hj={hj} art="csv" />)],
+          [<><WerkzeugBild art="laden" />Als PDF exportieren …</>, () => oeffnen(<PdfExport lgId={lg.id} hj={hj} />)],
         ]} />
         </div>
         <div className="lg-unten">

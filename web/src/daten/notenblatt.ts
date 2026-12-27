@@ -1,0 +1,137 @@
+// Inhalte für den PDF-Export: Notenblatt je Schüler und Klassenliste. Hier wird nur zusammengestellt, gerechnet wird in Abfragen.
+
+import type { Abfragen } from './abfragen'
+import type { Eintrag, Leistung, Lerngruppe, Schueler, Schuljahr } from './modell'
+import { wirksam } from './rasterbewertung'
+import { anzeige, dezimal, zahlText } from '../kern/notenformat'
+import { heuteISO } from '../kern/notenschluss'
+import { statusKurz, zaehlt } from '../kern/rechner'
+import { notenspiegel } from '../kern/notenspiegel'
+import { zusaetzeVon, type HelpErgebnis } from '../kern/help'
+import { STUFEN } from '../kern/raster'
+
+/** Emojis und andere Zeichen entfernen, die die PDF-Schrift nicht hat */
+export const druckbar = (t: string) => t.normalize('NFC')
+  .replace(/[^\n\u0020-\u007E\u00A0-\u024F\u0370-\u03FF\u0400-\u045F\u1E00-\u1EFF\u2010-\u2015\u2018-\u201F\u2020-\u2022\u2026\u2030\u2032\u2033\u2039\u203A\u20AC\u2122\u2190-\u2193\u2212\u2248\u2260\u2264\u2265]/gu, '')
+  .replace(/[ \t]{2,}/g, ' ').trim()
+
+export const langDatum = (iso: string) => (iso ? iso.split('-').reverse().join('.') : '')
+
+/** Note für den Druck; wert steuert die Farbe */
+export interface DruckNote { text: string; wert?: number }
+export interface BlattZeile { datum: string; titel: string; gewicht: string; ergebnis: string; note: DruckNote; details: string[] }
+export interface BlattKategorie { name: string; anteil: string; schnitt: DruckNote; zeilen: BlattZeile[] }
+export interface Notenblatt {
+  name: string; untertitel: string; stand: string
+  zwischenstand: boolean
+  noten: { titel: string; note: DruckNote }[]
+  kategorien: BlattKategorie[]
+}
+
+const HELP_WORT: Record<HelpErgebnis, string> = { bestanden: 'bestanden', nicht: 'nicht bestanden', offen: 'Ergebnis offen' }
+
+const kopf = (q: Abfragen, lg: Lerngruppe, hj: 1 | 2) =>
+  druckbar([lg.name, lg.fach, `${hj}. Halbjahr`, q.get<Schuljahr>(lg.schuljahrId)?.name].filter(Boolean).join(' · '))
+
+const istZwischenstand = (q: Abfragen, lg: Lerngruppe, hj: 1 | 2, heute: string) => { const ns = q.notenschluss(lg, hj); return !!ns && heute <= ns }
+
+const notenName = (lg: Lerngruppe, hj: 1 | 2) => (hj === 2 && lg.jahresnoteAusBeidenHalbjahren ? 'Jahresnote' : `Note ${hj}. Halbjahr`)
+
+function druckNote(q: Abfragen, l: Leistung, lg: Lerngruppe, e?: Eintrag): DruckNote {
+  if (!e) return { text: '–' }
+  const wert = q.wirksamerWert(e, l, lg)
+  if (e.status !== 'gewertet') return { text: statusKurz(e.status, lg.skala), wert: zaehlt(e.status) ? wert : undefined }
+  return wert == null ? { text: '–' } : { text: anzeige(wert, q.anzeigeRegeln(l, lg, e)), wert }
+}
+
+const schnittNote = (w?: number): DruckNote => (w == null ? { text: '–' } : { text: dezimal(w), wert: w })
+
+/** Begründung, Rasterstufen, Könnensnachweise: alles, was die Note erklärt */
+function details(l: Leistung, s: Schueler, e?: Eintrag): string[] {
+  if (!e) return []
+  const z: string[] = []
+  if (e.status === 'fehlt') z.push('entschuldigt gefehlt, Nachtermin offen')
+  if (e.status === 'nichtGewertet') z.push('nicht feststellbar, zählt nicht')
+  if (e.nachtermin && e.status === 'gewertet') z.push('Note aus dem Nachtermin')
+  if (l.art === 'help' && e.status === 'gewertet') {
+    z.push(e.versuche?.length ? `Könnensnachweise: ${e.versuche.map((v) => `${v.niveau} ${HELP_WORT[v.ergebnis]}`).join(', ')}` : 'zu keinem Könnensnachweis angetreten')
+    const zu = zusaetzeVon(e)
+    if (zu.length) z.push(`Zusätze: ${zu.map(([, , name]) => name).join(', ')}`)
+  }
+  if (l.art === 'raster' && l.raster && e.status === 'gewertet') {
+    const w = wirksam(l, s.id, e)
+    const stufen = w.r.kriterien.flatMap((k, i) => (w.wahl[i] == null ? [] : [`${k.titel}: ${STUFEN[w.wahl[i]!].name}`]))
+    if (stufen.length) z.push(stufen.join(' · '))
+  }
+  if (e.kommentar.trim()) z.push(e.kommentar)
+  return z.map(druckbar).filter(Boolean)
+}
+
+/** Notenblatt eines Schülers. Die private Notiz zum Schüler kommt bewusst nie hinein. */
+export function notenblatt(q: Abfragen, lg: Lerngruppe, s: Schueler, hj: 1 | 2, o: { begruendungen: boolean; gesamt: boolean }, heute = heuteISO()): Notenblatt {
+  const erg = q.ergebnis(lg, s, hj)
+  const leistungen = q.leistungenFuerZeugnis(lg, hj).filter((l) => !l.geplant)
+  const regeln = q.regeln(lg)
+  const noten: Notenblatt['noten'] = []
+  if (o.gesamt) {
+    const zeugnis = (w?: number): DruckNote => (w == null ? { text: '–' } : { text: anzeige(w, regeln), wert: w })
+    if (hj === 2) noten.push({ titel: 'Note 1. Halbjahr', note: zeugnis(q.ergebnis(lg, s, 1).zeugnisnote) })
+    noten.push({ titel: 'Schnitt', note: schnittNote(erg.berechneterSchnitt) }, { titel: notenName(lg, hj), note: zeugnis(erg.zeugnisnote) })
+  }
+  return {
+    name: druckbar(`${s.vorname} ${s.nachname}`), untertitel: kopf(q, lg, hj), stand: langDatum(heute),
+    zwischenstand: istZwischenstand(q, lg, hj, heute), noten,
+    kategorien: erg.kategorien.map((k) => ({
+      name: druckbar(k.name), anteil: k.wirksamerAnteil != null ? `zählt ${Math.round(k.wirksamerAnteil * 100)} %` : '',
+      schnitt: schnittNote(k.schnitt),
+      zeilen: leistungen.filter((l) => l.kategorieId === k.id).map((l) => {
+        const e = q.eintragZaehlend(l, s.id)
+        return {
+          datum: langDatum(l.datum), titel: druckbar(l.titel), gewicht: l.gewicht !== 1 ? `zählt ×${zahlText(l.gewicht)}` : '',
+          ergebnis: l.art === 'punkte' && e?.status === 'gewertet' && e.punkte != null ? `${zahlText(e.punkte)} von ${zahlText(l.maxPunkte)} P.` : '',
+          note: druckNote(q, l, lg, e), details: o.begruendungen ? details(l, s, e) : [],
+        }
+      }),
+    })).filter((k) => k.zeilen.length || k.schnitt.wert != null),
+  }
+}
+
+export interface Klassenliste {
+  titel: string; untertitel: string; stand: string; zwischenstand: boolean
+  /** gruppe = Kategorie; fett = Schnitt- und Notenspalten */
+  spalten: { titel: string; unter: string; gruppe: string; fett: boolean }[]
+  zeilen: { name: string; noten: DruckNote[] }[]
+  schnitt: DruckNote[]
+  spiegel: string
+}
+
+export function klassenliste(q: Abfragen, lg: Lerngruppe, schueler: Schueler[], hj: 1 | 2, heute = heuteISO()): Klassenliste {
+  const regeln = q.regeln(lg)
+  const mittel = (w: (number | undefined)[]) => { const z = w.filter((x): x is number => x != null); return z.length ? z.reduce((a, b) => a + b, 0) / z.length : undefined }
+  const leistungen = q.leistungenFuerZeugnis(lg, hj).filter((l) => !l.geplant)
+  type Spalte = Klassenliste['spalten'][number] & { note: (s: Schueler) => DruckNote; mittel?: number }
+  const sp: Spalte[] = []
+  for (const k of q.kategorien(lg.id)) {
+    const eigene = leistungen.filter((l) => l.kategorieId === k.id)
+    const gruppe = druckbar(k.name)
+    for (const l of eigene) sp.push({
+      titel: druckbar(l.titel), unter: langDatum(l.datum).slice(0, 6) + (l.gewicht !== 1 ? ` ×${zahlText(l.gewicht)}` : ''), gruppe, fett: false,
+      note: (s) => druckNote(q, l, lg, q.eintragZaehlend(l, s.id)), mittel: q.klassenschnitt(l, lg),
+    })
+    if (eigene.length) sp.push({ titel: `Schnitt ${gruppe}`, unter: '', gruppe, fett: true, note: (s) => schnittNote(q.ergebnis(lg, s, hj).kategorien.find((x) => x.id === k.id)?.schnitt) })
+  }
+  const zeugnis = (s: Schueler, h: 1 | 2): DruckNote => { const w = q.ergebnis(lg, s, h).zeugnisnote; return w == null ? { text: '–' } : { text: anzeige(w, regeln), wert: w } }
+  if (hj === 2) sp.push({ titel: 'Note 1. Halbjahr', unter: '', gruppe: 'Gesamt', fett: true, note: (s) => zeugnis(s, 1) })
+  sp.push({ titel: 'Schnitt gesamt', unter: '', gruppe: 'Gesamt', fett: true, note: (s) => schnittNote(q.ergebnis(lg, s, hj).berechneterSchnitt) })
+  sp.push({ titel: notenName(lg, hj), unter: '', gruppe: 'Gesamt', fett: true, note: (s) => zeugnis(s, hj) })
+  const spiegel = notenspiegel(schueler.map((s) => q.ergebnis(lg, s, hj).zeugnisnote).filter((w): w is number => w != null), lg.skala)
+  return {
+    titel: druckbar(['Notenliste', lg.name].join(' ')), untertitel: kopf(q, lg, hj), stand: langDatum(heute), zwischenstand: istZwischenstand(q, lg, hj, heute),
+    spalten: sp.map(({ titel, unter, gruppe, fett }) => ({ titel, unter, gruppe, fett })),
+    zeilen: schueler.map((s) => ({ name: druckbar(`${s.nachname}, ${s.vorname}`), noten: sp.map((x) => x.note(s)) })),
+    schnitt: sp.map((x) => schnittNote(x.mittel ?? mittel(schueler.map((s) => x.note(s).wert)))),
+    spiegel: spiegel.anzahl ? `Notenspiegel ${notenName(lg, hj)}   ${spiegel.stufen.filter((x) => lg.skala === 'note1bis6' || x.anzahl).map((x) => `${x.label}: ${x.anzahl}`).join('  ·  ')}` : '',
+  }
+}
+
+export const dateiname = (...teile: string[]) => `${druckbar(teile.filter(Boolean).join(' ')).replace(/[^\p{L}\p{N} _.-]+/gu, ' ').replace(/ {2,}/g, ' ').trim()}.pdf`

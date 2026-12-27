@@ -1,0 +1,175 @@
+// PDF zeichnen (jsPDF). Wird erst beim Export geladen. Alles entsteht auf dem Gerät, nichts wird hochgeladen.
+
+import { jsPDF } from 'jspdf'
+import autoTable, { type CellHookData } from 'jspdf-autotable'
+import normalUrl from '../schrift/inter-400.ttf?url'
+import fettUrl from '../schrift/inter-600.ttf?url'
+import type { DruckNote, Klassenliste, Notenblatt } from '../daten/notenblatt'
+import { guete, type Notenskala } from '../kern/notenformat'
+
+type RGB = [number, number, number]
+const TEXT: RGB = [28, 26, 34], GRAU: RGB = [105, 102, 118], LINIE: RGB = [220, 217, 227], HELL: RGB = [245, 244, 248]
+const RAND = 40
+
+const hex = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB
+function notenFarbe(wert: number | undefined, skala: Notenskala): RGB {
+  if (wert == null) return GRAU
+  const g = guete(wert, skala)
+  return g >= 0.7 ? [34, 120, 60] : g >= 0.5 ? [30, 100, 130] : g >= 0.3 ? [165, 85, 10] : [185, 30, 40]
+}
+
+async function schriftLaden(url: string): Promise<string> {
+  const r = await fetch(url)
+  if (!r.ok) throw new Error('Schrift nicht geladen')
+  const b = new Uint8Array(await r.arrayBuffer())
+  let s = ''
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+
+async function neuesPdf(quer: boolean, titel: string): Promise<jsPDF> {
+  const [normal, fett] = await Promise.all([schriftLaden(normalUrl), schriftLaden(fettUrl)])
+  const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: quer ? 'landscape' : 'portrait', compress: true })
+  doc.addFileToVFS('inter-400.ttf', normal); doc.addFont('inter-400.ttf', 'Inter', 'normal')
+  doc.addFileToVFS('inter-600.ttf', fett); doc.addFont('inter-600.ttf', 'Inter', 'bold')
+  doc.setProperties({ title: titel, creator: 'Notenbuch' })
+  return doc
+}
+
+function text(doc: jsPDF, t: string, x: number, y: number, gr: number, o: { fett?: boolean; farbe?: RGB; rechts?: boolean; breite?: number } = {}) {
+  doc.setFont('Inter', o.fett ? 'bold' : 'normal'); doc.setFontSize(gr); doc.setTextColor(...(o.farbe ?? TEXT))
+  const zeilen: string[] = o.breite ? doc.splitTextToSize(t, o.breite) : [t]
+  doc.text(zeilen, x, y, { align: o.rechts ? 'right' : 'left' })
+  return zeilen.length
+}
+
+/** Fußzeile auf den Seiten von … bis, mit Seitenzahl innerhalb dieses Abschnitts */
+function fuss(doc: jsPDF, von: number, bis: number, links: string) {
+  const b = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight()
+  for (let p = von; p <= bis; p++) {
+    doc.setPage(p)
+    text(doc, links, RAND, h - 22, 8, { farbe: GRAU })
+    text(doc, `Seite ${p - von + 1} von ${bis - von + 1}`, b - RAND, h - 22, 8, { farbe: GRAU, rechts: true })
+  }
+}
+
+const tabelleEnde = (doc: jsPDF) => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY
+
+export async function notenblaetterPdf(blaetter: Notenblatt[], skala: Notenskala, farbe: string): Promise<Blob> {
+  const doc = await neuesPdf(false, blaetter.length === 1 ? `Notenblatt ${blaetter[0].name}` : 'Notenblätter')
+  const breite = doc.internal.pageSize.getWidth(), hoehe = doc.internal.pageSize.getHeight()
+  const innen = breite - 2 * RAND
+  const akzent = hex(farbe)
+  blaetter.forEach((b, i) => {
+    if (i) doc.addPage()
+    const start = doc.getNumberOfPages()
+    doc.setFillColor(...akzent); doc.rect(0, 0, breite, 6, 'F')
+    const zn = text(doc, b.name, RAND, 56, 20, { fett: true, breite: innen - 130 })
+    text(doc, `Stand ${b.stand}`, breite - RAND, 50, 9, { farbe: GRAU, rechts: true })
+    if (b.zwischenstand) text(doc, 'Zwischenstand', breite - RAND, 63, 9, { fett: true, farbe: GRAU, rechts: true })
+    let y = 56 + (zn - 1) * 23 + 18
+    y += (text(doc, b.untertitel, RAND, y, 10.5, { farbe: GRAU, breite: innen - 130 }) - 1) * 13 + 20
+
+    if (b.noten.length) {
+      const kb = (innen - (b.noten.length - 1) * 10) / b.noten.length
+      b.noten.forEach((n, j) => {
+        const x = RAND + j * (kb + 10)
+        doc.setFillColor(...HELL); doc.roundedRect(x, y, kb, 50, 6, 6, 'F')
+        text(doc, n.titel, x + 12, y + 29, 10, { farbe: GRAU })
+        text(doc, n.note.text, x + kb - 12, y + 33, 20, { fett: true, farbe: notenFarbe(n.note.wert, skala), rechts: true })
+      })
+      y += 50 + 26
+    } else y += 6
+
+    if (!b.kategorien.length) text(doc, 'Noch keine Noten eingetragen.', RAND, y + 6, 10.5, { farbe: GRAU })
+    for (const k of b.kategorien) {
+      if (y > hoehe - 150) { doc.addPage(); y = 50 }
+      text(doc, k.name, RAND, y, 12, { fett: true })
+      text(doc, k.anteil, breite - RAND, y, 9, { farbe: GRAU, rechts: true })
+      autoTable(doc, {
+        startY: y + 8, margin: { left: RAND, right: RAND, top: 44, bottom: 44 }, theme: 'plain', rowPageBreak: 'avoid',
+        styles: { font: 'Inter', fontSize: 9.5, textColor: TEXT, cellPadding: { top: 5, bottom: 5, left: 6, right: 6 }, lineColor: LINIE, lineWidth: { bottom: 0.5 }, valign: 'top' },
+        headStyles: { fontStyle: 'normal', fontSize: 8, textColor: GRAU, fillColor: HELL },
+        columnStyles: { 0: { cellWidth: 70 }, 2: { cellWidth: 92, halign: 'right' }, 3: { cellWidth: 48, halign: 'right', fontStyle: 'bold' } },
+        head: [['Datum', 'Leistung', { content: 'Ergebnis', styles: { halign: 'right' } }, { content: 'Note', styles: { halign: 'right' } }]],
+        body: [
+          ...k.zeilen.flatMap((z) => {
+            const unten = z.details.length ? 0 : 0.5
+            const st = { lineWidth: { bottom: unten }, cellPadding: { top: 5, bottom: z.details.length ? 1 : 5, left: 6, right: 6 } }
+            const haupt = [
+              { content: z.datum, styles: { ...st, textColor: GRAU } }, { content: z.titel + (z.gewicht ? ` (${z.gewicht})` : ''), styles: st },
+              { content: z.ergebnis, styles: st }, { content: z.note.text, styles: { ...st, textColor: notenFarbe(z.note.wert, skala) } },
+            ]
+            return z.details.length ? [haupt, [{ content: '', styles: { fontSize: 6, cellPadding: 0 } }, { content: z.details.join('\n'), colSpan: 3, styles: { fontSize: 8.5, fontStyle: 'normal' as const, halign: 'left' as const, textColor: GRAU, cellPadding: { top: 0, bottom: 6, left: 6, right: 6 } } }]] : [haupt]
+          }),
+          ['', { content: `Schnitt ${k.name}`, styles: { fontStyle: 'bold' } }, '', { content: k.schnitt.text, styles: { textColor: notenFarbe(k.schnitt.wert, skala) } }],
+        ],
+      })
+      y = tabelleEnde(doc) + 28
+    }
+    fuss(doc, start, doc.getNumberOfPages(), `${b.name} · ${b.untertitel}`)
+  })
+  return doc.output('blob')
+}
+
+export async function klassenlistePdf(k: Klassenliste, skala: Notenskala, farbe: string): Promise<Blob> {
+  const doc = await neuesPdf(true, k.titel)
+  const breite = doc.internal.pageSize.getWidth()
+  const innen = breite - 2 * RAND
+  const nameB = 150, kopfH = 112
+  // Passt nicht alles nebeneinander, geht es auf weiteren Seiten mit wiederholtem Namen weiter
+  const proSeite = Math.floor((innen - nameB) / 32)
+  const spalteB = Math.min(48, Math.max(32, (innen - nameB) / Math.min(k.spalten.length, proSeite)))
+  // Bis etwa 30 Schüler sollen auf eine Seite passen: Zeilen bei Bedarf enger setzen
+  const frei = (doc.internal.pageSize.getHeight() - 72 - 44 - kopfH - 24) / (k.zeilen.length + 1)
+  const schriftG = frei < 15 ? 8 : 8.5
+  const luft = Math.min(3.4, Math.max(1.1, (frei - schriftG * 1.15) / 2 - 0.1))
+  const farbeZelle = (n: DruckNote) => notenFarbe(n.wert, skala)
+  const seitenKopf = () => {
+    doc.setFillColor(...hex(farbe)); doc.rect(0, 0, breite, 6, 'F')
+    text(doc, k.titel, RAND, 42, 16, { fett: true })
+    text(doc, k.untertitel, RAND, 57, 9.5, { farbe: GRAU })
+    text(doc, `Stand ${k.stand}${k.zwischenstand ? ' · Zwischenstand' : ''}`, breite - RAND, 42, 9, { farbe: GRAU, rechts: true })
+  }
+  const stueck: number[][] = []
+  for (let i = 0; i < k.spalten.length; i += proSeite) stueck.push(k.spalten.slice(i, i + proSeite).map((_, j) => i + j))
+  stueck.forEach((idx, teil) => {
+    if (teil) doc.addPage()
+    autoTable(doc, {
+      startY: 72, margin: { left: RAND, right: RAND, top: 72, bottom: 40 }, theme: 'plain', tableWidth: nameB + idx.length * spalteB,
+      styles: { font: 'Inter', fontSize: schriftG, textColor: TEXT, cellPadding: { top: luft, bottom: luft, left: 1, right: 1 }, lineColor: LINIE, lineWidth: { bottom: 0.4 }, halign: 'center', valign: 'middle', overflow: 'ellipsize' },
+      headStyles: { minCellHeight: kopfH, fontStyle: 'normal' },
+      alternateRowStyles: { fillColor: [250, 249, 252] },
+      columnStyles: Object.fromEntries([[0, { cellWidth: nameB, halign: 'left' as const }], ...idx.map((s, j) => [j + 1, { cellWidth: spalteB, fontStyle: k.spalten[s].fett ? 'bold' as const : 'normal' as const }])]),
+      head: [['', ...idx.map(() => '')]],
+      body: k.zeilen.map((z) => [z.name, ...idx.map((s) => ({ content: z.noten[s].text, styles: { textColor: farbeZelle(z.noten[s]) } }))]),
+      foot: [[{ content: 'Klassenschnitt', styles: { halign: 'left' } }, ...idx.map((s) => ({ content: k.schnitt[s].text, styles: { textColor: farbeZelle(k.schnitt[s]) } }))]],
+      footStyles: { fontStyle: 'bold', fillColor: HELL }, showFoot: 'lastPage',
+      willDrawPage: seitenKopf,
+      didDrawCell: (d: CellHookData) => {
+        if (d.section !== 'head') return
+        const { x, y, width: w, height: h } = d.cell
+        if (d.column.index === 0) { text(doc, `${k.zeilen.length} Schüler`, x + 3, y + h - 7, 8.5, { farbe: GRAU }); return }
+        const s = k.spalten[idx[d.column.index - 1]]
+        if (s.fett) { doc.setFillColor(...HELL); doc.rect(x, y, w, h - 0.4, 'F') }
+        // Titel senkrecht, höchstens zwei Zeilen
+        doc.setFont('Inter', s.fett ? 'bold' : 'normal'); doc.setFontSize(8)
+        const alle: string[] = doc.splitTextToSize(s.titel, h - 14)
+        const zeilen = alle.slice(0, 2)
+        if (alle.length > 2) zeilen[1] = zeilen[1].replace(/.{0,2}$/, '…')
+        const n = zeilen.length + (s.unter ? 1 : 0)
+        const x0 = x + w / 2 - ((n - 1) * 9.5) / 2 + 3
+        doc.setTextColor(...TEXT)
+        zeilen.forEach((z, i) => doc.text(z, x0 + i * 9.5, y + h - 6, { angle: 90 }))
+        if (s.unter) { doc.setFont('Inter', 'normal'); doc.setFontSize(7); doc.setTextColor(...GRAU); doc.text(s.unter, x0 + zeilen.length * 9.5, y + h - 6, { angle: 90 }) }
+      },
+    })
+  })
+  if (k.spiegel) {
+    let y = tabelleEnde(doc) + 16
+    if (y > doc.internal.pageSize.getHeight() - 34) { doc.addPage(); seitenKopf(); y = 84 }
+    text(doc, k.spiegel, RAND, y, 9, { fett: true })
+  }
+  fuss(doc, 1, doc.getNumberOfPages(), `${k.titel} · ${skala === 'note1bis6' ? 'NF6' : 'NF00'} = nicht abgegeben oder unentschuldigt · NF = nicht feststellbar, zählt nicht · entsch. = entschuldigt, Nachtermin offen`)
+  return doc.output('blob')
+}

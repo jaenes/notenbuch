@@ -30,6 +30,8 @@ export default defineConfig({
     __NEUIGKEITEN__: JSON.stringify(NEUIGKEITEN),
     __VERSION__: JSON.stringify(VERSION),
   },
+  // jsPDF lädt diese nur für HTML- und SVG-Import, den es hier nicht gibt
+  resolve: { alias: Object.fromEntries(['html2canvas', 'dompurify', 'canvg'].map((p) => [p, decodeURIComponent(new URL('./src/leer.ts', import.meta.url).pathname)])) },
   plugins: [
     react(),
     {
@@ -41,7 +43,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['icon.svg'],
-      workbox: { globPatterns: ['**/*.{js,css,html,webp,svg}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,webp,svg,ttf}'] },
       manifest: {
         name: 'Notenbuch',
         short_name: 'Notenbuch',
