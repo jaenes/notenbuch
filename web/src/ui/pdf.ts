@@ -4,8 +4,9 @@ import { jsPDF } from 'jspdf'
 import autoTable, { type CellHookData } from 'jspdf-autotable'
 import normalUrl from '../schrift/inter-400.ttf?url'
 import fettUrl from '../schrift/inter-600.ttf?url'
-import type { DruckNote, Klassenliste, Notenblatt } from '../daten/notenblatt'
+import type { DruckNote, Klassenliste, Notenblatt, Rasterblatt } from '../daten/notenblatt'
 import { guete, type Notenskala } from '../kern/notenformat'
+import { STUFEN_FARBE, STUFEN_TEXT } from '../kern/raster'
 
 type RGB = [number, number, number]
 const TEXT: RGB = [28, 26, 34], GRAU: RGB = [105, 102, 118], LINIE: RGB = [220, 217, 227], HELL: RGB = [245, 244, 248]
@@ -18,13 +19,18 @@ function notenFarbe(wert: number | undefined, skala: Notenskala): RGB {
   return g >= 0.7 ? [34, 120, 60] : g >= 0.5 ? [30, 100, 130] : g >= 0.3 ? [165, 85, 10] : [185, 30, 40]
 }
 
+const schriften = new Map<string, string>()
 async function schriftLaden(url: string): Promise<string> {
+  const da = schriften.get(url)
+  if (da) return da
   const r = await fetch(url)
   if (!r.ok) throw new Error('Schrift nicht geladen')
   const b = new Uint8Array(await r.arrayBuffer())
   let s = ''
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000))
-  return btoa(s)
+  const fertig = btoa(s)
+  schriften.set(url, fertig)
+  return fertig
 }
 
 async function neuesPdf(quer: boolean, titel: string): Promise<jsPDF> {
@@ -172,4 +178,91 @@ export async function klassenlistePdf(k: Klassenliste, skala: Notenskala, farbe:
   }
   fuss(doc, 1, doc.getNumberOfPages(), `${k.titel} · ${skala === 'note1bis6' ? 'NF6' : 'NF00'} = nicht abgegeben oder unentschuldigt · NF = nicht feststellbar, zählt nicht · entsch. = entschuldigt, Nachtermin offen`)
   return doc.output('blob')
+}
+
+/** Ein ausgefülltes Raster ab der aktuellen Seite zeichnen */
+function rasterZeichnen(doc: jsPDF, b: Rasterblatt, skala: Notenskala, farbe: string, gr: number) {
+  const breite = doc.internal.pageSize.getWidth(), hoehe = doc.internal.pageSize.getHeight()
+  const innen = breite - 2 * RAND
+  const start = doc.getNumberOfPages()
+  doc.setFillColor(...hex(farbe)); doc.rect(0, 0, breite, 6, 'F')
+  const platz = innen - (b.note ? 150 : 0)
+  let y = 40
+  y += (text(doc, b.name, RAND, y, 17, { fett: true, breite: platz }) - 1) * 20 + 17
+  y += (text(doc, b.leistung, RAND, y, 11.5, { fett: true, breite: platz }) - 1) * 14 + 13
+  y += (text(doc, b.untertitel + (b.raster && b.raster !== b.leistung ? ` · Raster: ${b.raster}` : ''), RAND, y, 9, { farbe: GRAU, breite: platz }) - 1) * 11
+  if (b.note) {
+    doc.setFillColor(...HELL); doc.roundedRect(breite - RAND - 130, 22, 130, 46, 6, 6, 'F')
+    text(doc, skala === 'punkte15' ? 'Punkte' : 'Note', breite - RAND - 118, 49, 10, { farbe: GRAU })
+    text(doc, b.note.text, breite - RAND - 12, 53, 20, { fett: true, farbe: notenFarbe(b.note.wert, skala), rechts: true })
+  }
+  y = Math.max(y, 68) + 12
+
+  const kritB = 122, stufeB = (innen - kritB) / 6
+  type RB = Rasterblatt['bereiche'][number]
+  const zeilen = b.bereiche.flatMap((x): { bereich?: RB; k?: RB['kriterien'][number] }[] => [{ bereich: x }, ...x.kriterien.map((k) => ({ k }))])
+  const gewaehlt = (d: CellHookData) => {
+    const z = d.section === 'body' ? zeilen[d.row.index] : undefined
+    return z?.k && d.column.index > 0 && z.k.gewaehlt === d.column.index - 1
+  }
+  autoTable(doc, {
+    startY: y, margin: { left: RAND, right: RAND, top: 34, bottom: 40 }, theme: 'plain', rowPageBreak: 'avoid', tableWidth: innen,
+    styles: { font: 'Inter', fontSize: gr, textColor: GRAU, cellPadding: { top: gr * 0.5, bottom: gr * 0.5, left: 5, right: 5 }, lineColor: LINIE, lineWidth: 0.5, valign: 'top' },
+    columnStyles: { 0: { cellWidth: kritB, textColor: TEXT }, ...Object.fromEntries(b.stufen.map((_, j) => [j + 1, { cellWidth: stufeB }])) },
+    head: [[{ content: 'Kriterium', styles: { textColor: TEXT } }, ...b.stufen.map((st, j) => ({ content: `${st.name}\n${st.wert}`, styles: { fillColor: hex(STUFEN_FARBE[j]), textColor: hex(STUFEN_TEXT[j]) } }))]],
+    body: zeilen.map((z) => (z.bereich
+      ? [{ content: `${z.bereich.name} (${z.bereich.anteil})`, colSpan: 7, styles: { fillColor: HELL, textColor: TEXT, fontStyle: 'bold' as const } }]
+      : [`${z.k!.titel}\n${z.k!.anteil}`, ...z.k!.stufen.map((t, j) => {
+        const an = z.k!.gewaehlt === j
+        return { content: (t || b.stufen[j].name) + (an && z.k!.punkte ? `\n${z.k!.punkte}` : ''), styles: an ? { fillColor: hex(STUFEN_FARBE[j]), textColor: hex(STUFEN_TEXT[j]), fontStyle: 'bold' as const } : {} }
+      })])),
+    // Rahmen um die gewählte Stufe, damit sie auch im Schwarz-Weiß-Druck auffällt
+    didDrawCell: (d) => {
+      if (!gewaehlt(d)) return
+      doc.setDrawColor(...hex(STUFEN_TEXT[d.column.index - 1])); doc.setLineWidth(1.4)
+      doc.rect(d.cell.x + 0.9, d.cell.y + 0.9, d.cell.width - 1.8, d.cell.height - 1.8, 'S')
+    },
+  })
+  y = tabelleEnde(doc) + 16
+  const absatz = (t: string, titel?: string) => {
+    doc.setFont('Inter', 'normal'); doc.setFontSize(9)
+    const z: string[] = doc.splitTextToSize(t, innen)
+    if (y + (titel ? 13 : 0) + Math.min(z.length, 3) * 11.5 > hoehe - 36) { doc.addPage(); y = 44 }
+    if (titel) { text(doc, titel, RAND, y, 9.5, { fett: true }); y += 13 }
+    for (const s of z) { if (y > hoehe - 36) { doc.addPage(); y = 44 } text(doc, s, RAND, y, 9, titel ? {} : { farbe: GRAU }); y += 11.5 }
+    y += 6
+  }
+  if (b.kommentar) absatz(b.kommentar, 'Kommentar')
+  for (const h of b.hinweise) absatz(h)
+  fuss(doc, start, doc.getNumberOfPages(), `${b.name} · ${b.leistung} · ${b.untertitel}`)
+  return doc.getNumberOfPages() - start + 1
+}
+
+/** Schrift so groß wie möglich, aber wenn es geht auf einer Seite; sonst gut lesbar auf mehreren */
+const GROESSEN = [9, 8.5, 8, 7.5, 7]
+
+/** Ein PDF mit allen Blättern (einzeln = false) oder eines je Schüler */
+export async function rasterPdf(blaetter: Rasterblatt[], skala: Notenskala, farbe: string, einzeln: boolean): Promise<Blob[]> {
+  const probe = await neuesPdf(true, '')
+  const groesse = (b: Rasterblatt) => GROESSEN.find((g) => { probe.addPage(); return rasterZeichnen(probe, b, skala, farbe, g) === 1 }) ?? 8.5
+  const fertig: Blob[] = []
+  const gruppen = einzeln ? blaetter.map((b) => [b]) : [blaetter]
+  for (const g of gruppen) {
+    const doc = await neuesPdf(true, g.length === 1 ? `${g[0].leistung} ${g[0].name}` : g[0].leistung)
+    g.forEach((b, i) => { if (i) doc.addPage(); rasterZeichnen(doc, b, skala, farbe, groesse(b)) })
+    fertig.push(doc.output('blob'))
+  }
+  return fertig
+}
+
+/** Mehrere PDFs in eine ZIP-Datei packen */
+export async function alsZip(dateien: File[]): Promise<Blob> {
+  const { zipSync } = await import('fflate')
+  const inhalt: Record<string, Uint8Array> = {}
+  for (const f of dateien) {
+    let n = f.name
+    for (let i = 2; inhalt[n]; i++) n = f.name.replace(/\.pdf$/, ` (${i}).pdf`)
+    inhalt[n] = new Uint8Array(await f.arrayBuffer())
+  }
+  return new Blob([zipSync(inhalt, { level: 0 })], { type: 'application/zip' })
 }

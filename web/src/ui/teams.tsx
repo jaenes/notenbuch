@@ -5,6 +5,8 @@ import { store, useDaten } from '../daten/store'
 import type { Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Blatt, Gruppe, Note, Zeile, bestaetigen, useBlatt } from './basis'
 import { RasterBewertung, RasterErgebnis, RasterTabelle } from './raster'
+import { RasterExport } from './pdfexport'
+import { hatRaster } from '../daten/notenblatt'
 import { GewichtungZeile, RasterGewichtungBlatt } from './rastergewichtung'
 import { anteile, ebeneVon, offeneKriterien, rasterNote, type RasterTeam } from '../kern/raster'
 import { dezimal } from '../kern/notenformat'
@@ -54,6 +56,7 @@ export function RasterEintrag({ l, lg, s, nachtermin, fertig }: { l: Leistung; l
           }} />
         </Zeile>
         <GewichtungZeile leistungId={l.id} r={w.r} nr={w.nr} />
+        {hatRaster(q, l, s) && <Zeile label="Ausgefülltes Raster"><button className="link" onClick={() => oeffnen(<RasterExport leistungId={l.id} schuelerId={s.id} />)}>Als PDF ›</button></Zeile>}
         <Zeile label="Team">
           {w.team
             ? <button className="link" onClick={() => oeffnen(<TeamBlatt leistungId={l.id} teamId={w.team!.id} />)}>👥 {w.team.name} ›</button>

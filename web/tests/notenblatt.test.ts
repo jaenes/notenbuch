@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { Abfragen } from '../src/daten/abfragen'
-import { dateiname, druckbar, klassenliste, notenblatt } from '../src/daten/notenblatt'
-import type { Datensatz, Lerngruppe, Schueler } from '../src/daten/modell'
+import { dateiname, druckbar, hatRaster, klassenliste, notenblatt, rasterblatt } from '../src/daten/notenblatt'
+import type { Datensatz, Leistung, Lerngruppe, Schueler } from '../src/daten/modell'
 
 const e = (id: string, l: string, s: string, x: object) => ({ typ: 'eintrag', id, geaendert: 1, leistungId: l, schuelerId: s, status: 'gewertet', kommentar: '', ...x })
 const l = (id: string, titel: string, datum: string, x: object) => ({ typ: 'leistung', id, geaendert: 1, lerngruppeId: 'g', kategorieId: 'k', titel, datum, halbjahr: 1, art: 'punkte', maxPunkte: 100, gewicht: 1, geplant: false, quelle: '', notiz: '', ...x })
@@ -46,6 +46,21 @@ describe('PDF-Export', () => {
     expect(k.zeilen[1]).toMatchObject({ name: 'Yıldız, Çağla', noten: [{ text: 'NF6' }, { text: 'entsch.' }, { text: '6,00' }, { text: '6,00' }, { text: '6' }] })
     expect(klassenliste(q, lg, [anna], 2).spalten.map((x) => x.titel)).toEqual(['Note 1. Halbjahr', 'Schnitt gesamt', 'Jahresnote'])
   })
+  it('ausgefülltes Raster: gewählte Stufe, Teamwerte, abweichende Note, nur für Bewertete', () => {
+    const l2 = q.get<Leistung>('2')!
+    expect([anna, cagla].map((s) => hatRaster(q, l2, s))).toEqual([true, false])
+    const b = rasterblatt(q, lg, l2, anna, { note: true, kommentar: true })
+    expect(b).toMatchObject({ name: 'Anna Bauer', leistung: 'Podcast', untertitel: 'HBF · MINT · 14.09.2026', note: { text: '2' }, hinweise: [] })
+    expect(b.bereiche[0].kriterien[0]).toMatchObject({ titel: 'Inhalt', anteil: '100,0 %', gewaehlt: 1 })
+    expect(rasterblatt(q, lg, l2, anna, { note: false, kommentar: false }).note).toBeUndefined()
+    const mitTeam = { ...l2, teams: [{ id: 't', name: 'Team 1', mitglieder: ['a', 'b'], rasterNr: 0, wahl: [4], punkte: [] }] }
+    const q2 = new Abfragen([...daten.filter((d) => d.id !== '2' && d.id !== 'e4' && d.id !== 'e3'), mitTeam, e('e4', '2', 'b', { wert: 4, kommentar: 'mit Kolloquium' })] as unknown as Datensatz[], 1)
+    const c = rasterblatt(q2, lg, mitTeam, cagla, { note: true, kommentar: true })
+    expect(c.bereiche[0].kriterien[0].gewaehlt).toBe(4)
+    expect(c.hinweise).toEqual(['Aus den Stufen berechnet: 5. Die Note wurde abweichend davon festgelegt.'])
+    expect(c.kommentar).toBe('mit Kolloquium')
+    expect(JSON.stringify(c)).not.toContain('Anna')
+  })
   it('Zeichen und Dateinamen', () => {
     expect(druckbar('Quellen: „SAP“ – 27,25 € ✓')).toBe('Quellen: „SAP“ – 27,25 €')
     expect(dateiname('Notenblatt', '7b/8', 'Çağla Yıldız')).toBe('Notenblatt 7b 8 Çağla Yıldız.pdf')
@@ -68,6 +83,20 @@ describe('PDF-Export', () => {
       expect(roh.subarray(0, 5).toString()).toBe('%PDF-')
       expect(roh.toString('latin1').match(/\/Type \/Page\b(?!s)/g)?.length).toBe(seiten)
     }
+    // Raster: üblicher Umfang passt auf eine Seite, sehr lange laufen weiter
+    const rb = rasterblatt(q, lg, q.get<Leistung>('2')!, anna, { note: true, kommentar: true })
+    const satz = ['Alle Inhalte sind fachlich richtig, vollständig und mit eigenen Beispielen erklärt.', 'Die Inhalte sind richtig, kleine Lücken.', 'Im Wesentlichen richtig, einzelne Fehler oder Lücken.', 'Mehrere Fehler, Kern noch erkennbar.', 'Viele Fehler, Zusammenhang kaum erkennbar.', 'Keine verwertbare Leistung.']
+    const gross = (n: number) => ({ ...rb, kommentar: 'Starker Vortrag, Quellen bitte genauer angeben.', bereiche: ['Fachkompetenz', 'Methodenkompetenz'].map((name) => ({ name, anteil: '50 %', kriterien: Array.from({ length: n }, (_, i) => ({ titel: `Kriterium ${i + 1} mit Namen`, anteil: '12,5 %', stufen: satz, gewaehlt: i % 6, punkte: '' })) })) })
+    const seiten = async (b: Blob) => Buffer.from(await b.arrayBuffer()).toString('latin1').match(/\/Type \/Page\b(?!s)/g)?.length
+    const zusammen = await pdf.rasterPdf([gross(4), gross(12), rb], 'note1bis6', '#0a84ff', false)
+    expect(zusammen).toHaveLength(1)
+    if (process.env.PDF_ORDNER) writeFileSync(`${process.env.PDF_ORDNER}/raster.pdf`, Buffer.from(await zusammen[0].arrayBuffer()))
+    const je = await pdf.rasterPdf([gross(4), gross(12), rb], 'note1bis6', '#0a84ff', true)
+    const [a, b, c] = await Promise.all(je.map(seiten))
+    expect([a, c]).toEqual([1, 1])
+    expect(b).toBeGreaterThan(1)
+    const zip = Buffer.from(await (await pdf.alsZip([new File(['x'], 'A.pdf'), new File(['y'], 'A.pdf')])).arrayBuffer()).toString('latin1')
+    expect(zip).toContain('A (2).pdf')
     vi.unstubAllGlobals()
   })
 })

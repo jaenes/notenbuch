@@ -10,6 +10,7 @@ import { heuteISO } from '../kern/notenschluss'
 import { EintragBlatt, eintragSetzen } from './eintrag'
 import { RasterAnsicht, RasterBlatt } from './raster'
 import { GewichteFelder, GewichtungZeile, gewichtungText } from './rastergewichtung'
+import { RasterExport } from './pdfexport'
 import { HelpPlan } from './help'
 import { TeamListe } from './teams'
 import { rasterListe, wirksam } from '../daten/rasterbewertung'
@@ -80,7 +81,8 @@ export function LeistungDetail({ id }: { id: string }) {
       {l.art === 'raster' && l.raster && (
         <details className="raster-info"><summary>Raster: <strong>{l.raster.name}</strong> · {l.raster.kriterien.length} Kriterien</summary><RasterAnsicht r={l.raster} /></details>
       )}
-      {l.art === 'raster' && l.raster && <Gruppe>{rasterListe(l).map((r, nr, alle) => <GewichtungZeile key={nr} leistungId={l.id} r={r} nr={nr} mitName={alle.length > 1} />)}</Gruppe>}
+      {l.art === 'raster' && l.raster && <Gruppe>{rasterListe(l).map((r, nr, alle) => <GewichtungZeile key={nr} leistungId={l.id} r={r} nr={nr} mitName={alle.length > 1} />)}
+        <Zeile><button className="link" onClick={() => oeffnen(<RasterExport leistungId={l.id} />)}>Ausgefüllte Raster als PDF …</button></Zeile></Gruppe>}
       {l.art === 'raster' && l.raster && <TeamListe l={l} lg={lg} />}
       {l.art !== 'help' && <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : l.art === 'raster' ? 'Bewerten' : 'Noten erfassen'}
         unter={l.art === 'raster' ? 'Schüler antippen und die Stufen je Kriterium anklicken. Fehlen (entschuldigt, NF6/NF00, NF) stellst du dort oben ein.' : l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'

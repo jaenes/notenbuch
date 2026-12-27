@@ -7,6 +7,7 @@ import { dezimal, zahlText, type Rechenregeln } from '../kern/notenformat'
 import { notenspiegel } from '../kern/notenspiegel'
 import { kurzDatum } from '../kern/notenschluss'
 import { statusKurz, zaehlt } from '../kern/rechner'
+import { RasterExport } from './pdfexport'
 import { LeistungDetail, LeistungFormular } from './leistung'
 
 const prozent = (x: number) => `${Math.round(x)} %`
@@ -118,6 +119,7 @@ export function LeistungSpiegel({ id }: { id: string }) {
       </>}
       aktionen={<>
         <div className="zeile"><button className="link" onClick={() => oeffnen(<LeistungDetail id={l.id} />)}>{l.art === 'punkte' ? 'Punkte' : 'Noten'} eintragen und Details ›</button></div>
+        {l.art === 'raster' && <div className="zeile"><button className="link" onClick={() => oeffnen(<RasterExport leistungId={l.id} />)}>Ausgefüllte Raster als PDF ›</button></div>}
         <div className="zeile"><button className="link" onClick={() => oeffnen(<LeistungFormular lg={lg} hj={l.halbjahr} leistung={l} />)}>Leistung bearbeiten ›</button></div>
       </>} />
   )

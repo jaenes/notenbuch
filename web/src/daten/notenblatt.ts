@@ -8,7 +8,7 @@ import { heuteISO } from '../kern/notenschluss'
 import { statusKurz, zaehlt } from '../kern/rechner'
 import { notenspiegel } from '../kern/notenspiegel'
 import { zusaetzeVon, type HelpErgebnis } from '../kern/help'
-import { STUFEN } from '../kern/raster'
+import { STUFEN, anteile, offeneKriterien, punkteMitte, rasterNote, type RasterDef } from '../kern/raster'
 
 /** Emojis und andere Zeichen entfernen, die die PDF-Schrift nicht hat */
 export const druckbar = (t: string) => t.normalize('NFC')
@@ -131,6 +131,55 @@ export function klassenliste(q: Abfragen, lg: Lerngruppe, schueler: Schueler[], 
     zeilen: schueler.map((s) => ({ name: druckbar(`${s.nachname}, ${s.vorname}`), noten: sp.map((x) => x.note(s)) })),
     schnitt: sp.map((x) => schnittNote(x.mittel ?? mittel(schueler.map((s) => x.note(s).wert)))),
     spiegel: spiegel.anzahl ? `Notenspiegel ${notenName(lg, hj)}   ${spiegel.stufen.filter((x) => lg.skala === 'note1bis6' || x.anzahl).map((x) => `${x.label}: ${x.anzahl}`).join('  ·  ')}` : '',
+  }
+}
+
+/** Ausgefülltes Raster eines Schülers */
+export interface Rasterblatt {
+  name: string; leistung: string; untertitel: string; raster: string
+  /** fehlt, wenn die Note nicht mit aufs Blatt soll */
+  note?: DruckNote
+  hinweise: string[]
+  kommentar: string
+  stufen: { name: string; wert: string }[]
+  bereiche: { name: string; anteil: string; kriterien: { titel: string; anteil: string; stufen: string[]; gewaehlt: number | null; punkte: string }[] }[]
+}
+
+/** Hat der Schüler in dieser Spalte ein ausgefülltes Raster? (NF6, entschuldigt oder nur übernommene Note: nein) */
+export const hatRaster = (q: Abfragen, l: Leistung, s: Schueler): boolean => {
+  const e = q.eintrag(l.id, s.id)
+  return l.art === 'raster' && !!l.raster && e?.status === 'gewertet' && wirksam(l, s.id, e).wahl.some((x) => x != null)
+}
+
+export function rasterblatt(q: Abfragen, lg: Lerngruppe, l: Leistung, s: Schueler, o: { note: boolean; kommentar: boolean }): Rasterblatt {
+  const e = q.eintrag(l.id, s.id)
+  const w = wirksam(l, s.id, e)
+  const r: RasterDef = w.r
+  const a = anteile(r)
+  const mss = lg.skala === 'punkte15'
+  const regeln = q.regeln(lg)
+  const berechnet = rasterNote(r, w.wahl, lg.skala, w.punkte)
+  const wert = e && q.wirksamerWert(e, l, lg)
+  const offen = offeneKriterien(r, w.wahl)
+  const hinweise: string[] = []
+  if (offen) hinweise.push(`${offen} ${offen === 1 ? 'Kriterium ist' : 'Kriterien sind'} nicht bewertet und ${offen === 1 ? 'zählt' : 'zählen'} nicht mit.`)
+  if (o.note && berechnet != null && wert != null && Math.abs(berechnet - wert) > 0.005) hinweise.push(`Aus den Stufen berechnet: ${anzeige(berechnet, regeln)}. Die Note wurde abweichend davon festgelegt.`)
+  if (e?.nachtermin) hinweise.push('Note aus dem Nachtermin.')
+  return {
+    name: druckbar(`${s.vorname} ${s.nachname}`), leistung: druckbar(l.titel),
+    untertitel: druckbar([lg.name, lg.fach, langDatum(l.datum)].filter(Boolean).join(' · ')),
+    raster: druckbar(r.name),
+    note: o.note ? { ...druckNote(q, l, lg, e) } : undefined,
+    hinweise, kommentar: o.kommentar ? druckbar(e?.kommentar ?? '') : '',
+    stufen: STUFEN.map((st) => ({ name: st.name, wert: !mss ? `Note ${st.nr}` : st.punkte[0] ? `${st.punkte[0]}–${st.punkte[1]} Punkte` : '0 Punkte' })),
+    bereiche: r.bereiche.map((b) => ({
+      name: druckbar(b.name), anteil: `${zahlText(b.prozent)} %`,
+      kriterien: r.kriterien.flatMap((k, i) => (k.bereich !== b.id ? [] : [{
+        titel: druckbar(k.titel), anteil: a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht',
+        stufen: STUFEN.map((_, j) => druckbar(k.stufen[j] ?? '')), gewaehlt: w.wahl[i] ?? null,
+        punkte: mss && w.wahl[i] != null ? `${w.punkte[i] ?? punkteMitte(w.wahl[i]!)} Punkte` : '',
+      }])),
+    })).filter((b) => b.kriterien.length),
   }
 }
 

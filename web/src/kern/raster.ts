@@ -13,6 +13,9 @@ export const STUFEN = [
   { nr: 5, name: 'Mangelhaft', kurz: 'mg', punkte: [3, 1] },
   { nr: 6, name: 'Ungenügend', kurz: 'ug', punkte: [0, 0] },
 ] as const
+/** Farben der Stufen, wie in der Methodenbox */
+export const STUFEN_FARBE = ['#CDE5C6', '#E1E8BE', '#F7E7A8', '#F5CC9B', '#EDA898', '#E8899A']
+export const STUFEN_TEXT = ['#24502A', '#45501F', '#5B4A0C', '#6A3D0B', '#6B2216', '#661425']
 
 export interface RasterBereich { id: string; name: string; prozent: number }
 export interface RasterKriterium {

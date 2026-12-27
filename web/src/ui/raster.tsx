@@ -3,7 +3,7 @@ import { store, useDaten } from '../daten/store'
 import type { Rastervorlage } from '../daten/modell'
 import { Blatt, Gruppe, ZahlFeld, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
 import { zahlText, dezimal, type Notenskala } from '../kern/notenformat'
-import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, ebeneVon, type Ebene, STUFEN, anteile, leeresRaster, offeneKriterien, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
+import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, ebeneVon, type Ebene, STUFEN, STUFEN_FARBE, STUFEN_TEXT, anteile, leeresRaster, offeneKriterien, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
 import { METHODENBOX_URL, methodenboxRasterUebernehmen } from '../daten/methodenbox'
 
 const ohneBasis = (v: Rastervorlage): RasterDef => ({ name: v.name, quelle: v.quelle, methodeId: v.methodeId, bereiche: v.bereiche, kriterien: v.kriterien })
@@ -151,8 +151,6 @@ const skalaText = (j: number, skala: Notenskala) => {
   const st = STUFEN[j]
   return skala === 'punkte15' ? (st.punkte[0] ? `${st.punkte[0]}–${st.punkte[1]} P.` : '0 P.') : `Note ${st.nr}`
 }
-const STUFEN_FARBE = ['#CDE5C6', '#E1E8BE', '#F7E7A8', '#F5CC9B', '#EDA898', '#E8899A']
-const STUFEN_TEXT = ['#24502A', '#45501F', '#5B4A0C', '#6A3D0B', '#6B2216', '#661425']
 const farbe = (j: number) => ({ '--s-farbe': STUFEN_FARBE[j], '--s-text': STUFEN_TEXT[j] }) as React.CSSProperties
 
 /**
