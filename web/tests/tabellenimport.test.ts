@@ -47,24 +47,45 @@ Durchschnitt;;2;26;1;2;60%;;3
 `
   const t = leseTabelle(csv)
   const sp = notenSpalten(t, standardRegeln)
-  it('erkennt Kopfzeile, Noten, Punkte, Prozent und lässt den Rest weg', () => {
+  it('erkennt Kopfzeile, Notenspalten und Datum; Punkte, Prozent und Text bleiben draußen', () => {
     expect(t.kopf).toBe(2)
-    expect(sp.map((s) => [s.titel, s.art, s.aktiv, s.maxPunkte, s.datum])).toEqual([
-      ['Vokabeltest', 'note', true, undefined, '2026-10-01'], ['KA 1 (/50)', 'punkte', true, 50, undefined],
-      ['Mitarbeit', 'note', true, undefined, undefined], ['Mitarbeit (2)', 'note', true, undefined, undefined],
-      ['Quote', 'prozent', true, undefined, undefined], ['Bemerkung', 'note', false, undefined, undefined], ['Durchschnitt', 'note', false, undefined, undefined]])
+    expect(sp.map((s) => [s.titel, s.aktiv, s.keineNoten, s.datum])).toEqual([
+      ['Vokabeltest', true, false, '2026-10-01'], ['KA 1 (/50)', false, true, undefined], ['Mitarbeit', true, false, undefined], ['Mitarbeit (2)', true, false, undefined],
+      ['Quote', false, true, undefined], ['Bemerkung', false, true, undefined], ['Durchschnitt', false, false, undefined]])
   })
   it('leere Zellen bleiben offen, Unlesbares wird gemeldet', () => {
     const n = namenAusTabelle(t)
     expect(n).toHaveLength(2)
     expect(spalteLesen(t, sp[0], n, standardRegeln).bewertung.eintraege).toHaveLength(1)
-    expect(spalteLesen(t, sp[1], n, standardRegeln).bewertung).toMatchObject({ maxPunkte: 50, eintraege: [{ wert: { art: 'punkte', wert: 41.5 } }, { wert: { wert: 12 } }] })
     expect(spalteLesen(t, sp[2], n, standardRegeln).unlesbar).toEqual(['Ben Celik: „krank“ (Mitarbeit)'])
     expect(spalteLesen(t, sp[3], n, standardRegeln).bewertung.eintraege.map((e) => e.wert)).toEqual([{ art: 'note', text: '2-' }, { art: 'note', text: '3-' }])
   })
-  it('Notenpunkte 0–15 bleiben Noten, größere Zahlen werden Punkte ohne geratene Höchstzahl', () => {
-    const r = { ...standardRegeln, skala: 'punkte15' as const }
-    const x = notenSpalten(leseTabelle('Name;Referat;Test\nAnna Bauer;13;38\nBen Celik;0;22\n'), r)
-    expect(x.map((s) => [s.art, s.maxPunkte])).toEqual([['note', undefined], ['punkte', undefined]])
+  it('Notenpunkte 0–15 sind Noten, größere Zahlen nicht', () => {
+    const x = notenSpalten(leseTabelle('Name;Referat;Test\nAnna Bauer;13;38\nBen Celik;0;22\n'), { ...standardRegeln, skala: 'punkte15' })
+    expect(x.map((s) => s.aktiv)).toEqual([true, false])
+  })
+})
+
+describe('echter iDoceo-Export (Namen und Werte erfunden)', () => {
+  const t = leseTabelle(`"","Jahresnote","2. HJ","Präsentation","Mitarbeit","","2. Klassenarbeit","1. HJ","1. Klassenarbeit","Stationen","2. Klassenarbeit","",
+"Anna Lena Bauer","3- (3.3)","2- (2.3)","","19/36","","2+ (1.7)","4- (4.3)","3- (3.3) ❌","0/21","3+(2.7)","",
+"Ben Celik","4 (4.0)","4 (4.0)","12/45","28.80/36","1+ (0.7)","6 (6.0)","3 (3.0)","","17.85/21","1- (1.3)","",
+"","","","","","","","","","","","",
+`)
+  const n = namenAusTabelle(t)
+  const sp = notenSpalten(t, standardRegeln)
+  const werte = (i: number) => spalteLesen(t, sp.find((s) => s.index === i)!, n, standardRegeln).bewertung.eintraege.map((e) => e.wert!.art === 'note' && e.wert!.text)
+  it('Namen ohne Überschrift, Ordner als Halbjahre, Raster ausgelassen', () => {
+    expect(t).toMatchObject({ kopf: 0, spalten: { name: 0 } })
+    expect(n.map((x) => [x.vorname, x.nachname])).toEqual([['Anna Lena', 'Bauer'], ['Ben', 'Celik']])
+    expect(sp.filter((s) => s.aktiv).map((s) => [s.titel, s.halbjahr])).toEqual([
+      ['Ohne Titel (Spalte 6)', 2], ['2. Klassenarbeit', 2], ['1. Klassenarbeit', 1], ['2. Klassenarbeit', 1]])
+    expect(sp.filter((s) => s.keineNoten).map((s) => s.titel)).toEqual(['Präsentation', 'Mitarbeit', 'Stationen'])
+    expect(sp.filter((s) => !s.aktiv && !s.keineNoten).map((s) => s.titel)).toEqual(['Jahresnote', '2. HJ', '1. HJ'])
+  })
+  it('Noten mit Zahlenwert und Symbol', () => {
+    expect(werte(6)).toEqual(['2+', '6'])
+    expect(werte(10)).toEqual(['3+', '1-'])
+    expect(spalteLesen(t, sp.find((s) => s.index === 8)!, n, standardRegeln).bewertung.eintraege[0]).toMatchObject({ wert: { text: '3-' }, kommentar: 'iDoceo-Markierung: ❌' })
   })
 })

@@ -4,11 +4,10 @@ import type { Lerngruppe } from '../daten/modell'
 import { bekannte, schuelerAnlegen } from '../daten/klasse'
 import { leererBericht, uebernehmen, zuordnen, type ImportBericht } from '../daten/importieren'
 import { namenSpalten, normalisiert, type NamenZuordnung } from '../kern/importe'
-import { zahlText } from '../kern/notenformat'
 import { alsNamenliste, dekodiere, leseTabelle, namenAusTabelle, notenSpalten, spalteLesen, spaltenTitel, spaltenZahl, type Notenspalte, type Rohtabelle, type TabellenName } from '../kern/tabellenimport'
 import { BerichtAnzeige, KategorieWahl, NEU, zielKategorie } from './importe'
 import { Verknuepfung } from './formulare'
-import { Blatt, Gruppe, Schalter, Segment, ZahlFeld, Zeile, useBlatt } from './basis'
+import { Blatt, Gruppe, Schalter, Segment, Zeile, useBlatt } from './basis'
 
 const ganz = (n: { vorname: string; nachname: string }) => normalisiert(`${n.vorname} ${n.nachname}`)
 
@@ -100,6 +99,15 @@ export function SchuelerCSV({ text, setze, klasse, vorhanden = [] }: { text: str
   )
 }
 
+function NurNoten({ ausgelassen }: { ausgelassen: Notenspalte[] }) {
+  return (
+    <Gruppe>
+      <div className="hinweis" role="status"><span aria-hidden>ℹ️</span><span><strong>Es werden nur Noten übernommen.</strong> Raster, Punkte und Prozentwerte aus iDoceo bleiben außen vor.
+        {ausgelassen.length > 0 && <span className="klein" style={{ display: 'block', marginTop: 4 }}>Ausgelassen: {ausgelassen.map((s) => s.titel).join(', ')}</span>}</span></div>
+    </Gruppe>
+  )
+}
+
 /** Klassenliste mit Noten aus iDoceo: Spalten auswählen, prüfen, als Leistungen übernehmen. */
 export function IdoceoImport({ lg, hj: hjStart }: { lg: Lerngruppe; hj: 1 | 2 }) {
   const q = useDaten()
@@ -118,18 +126,23 @@ export function IdoceoImport({ lg, hj: hjStart }: { lg: Lerngruppe; hj: 1 | 2 })
   const [verknuepfen, setVerknuepfen] = useState(true)
   const [ergebnis, setErgebnis] = useState<{ bericht: ImportBericht; unlesbar: string[] } | null>(null)
 
-  const lade = (neu: Rohtabelle) => { setT(neu); setSpalten(notenSpalten(neu, regeln)); setZiele({}) }
+  const arbeiten = kats.find((k) => /klassenarbeit|klausur|schriftlich/i.test(k.name))
+  const lade = (neu: Rohtabelle) => {
+    const sp = notenSpalten(neu, regeln)
+    setT(neu); setSpalten(sp)
+    setZiele(arbeiten ? Object.fromEntries(sp.filter((s) => /klassenarbeit|klausur|schulaufgabe|^ka\b/i.test(s.titel)).map((s) => [s.index, arbeiten.id])) : {})
+  }
+  const hjVon = (s: Notenspalte) => s.halbjahr ?? hj
   const namen = useMemo(() => (t ? namenAusTabelle(t, nachnameZuerst) : []), [t, nachnameZuerst])
   const bekannt = (n: TabellenName) => !!zuordnen({ vorname: n.vorname, nachname: n.nachname, fehlt: false }, lg)
   const fremde = ergebnis ? [] : namen.filter((n) => !bekannt(n))
   // gleiche Namen lassen sich nicht sicher zuordnen
   const doppelt = [...new Set(namen.filter((n, i) => namen.some((m, j) => j !== i && ganz(m) === ganz(n))).map((n) => `${n.vorname} ${n.nachname}`))]
+  const waehlbar = spalten.filter((s) => !s.keineNoten)
+  const ausgelassen = spalten.filter((s) => s.keineNoten)
   const aktiv = spalten.filter((s) => s.aktiv)
-  const hoechster = (s: Notenspalte) => Math.max(0, ...spalteLesen(t!, s, namen, regeln).bewertung.eintraege.map((e) => (e.wert && e.wert.art !== 'note' ? e.wert.wert : 0)))
   const fehlerIn = (s: Notenspalte) => !s.titel.trim() ? 'Titel fehlt'
-    : spalten.some((x) => x !== s && x.aktiv && x.titel.trim() === s.titel.trim()) ? 'Titel kommt doppelt vor'
-    : s.art === 'punkte' && !(s.maxPunkte! > 0) ? 'Gesamtpunkte eintragen'
-    : s.art === 'punkte' && hoechster(s) > s.maxPunkte! ? `Höchster Wert ist ${zahlText(hoechster(s))} Punkte` : undefined
+    : spalten.some((x) => x !== s && x.aktiv && hjVon(x) === hjVon(s) && x.titel.trim() === s.titel.trim()) ? 'Titel kommt doppelt vor' : undefined
   const bereit = !!t && !ergebnis && !doppelt.length && aktiv.every((s) => !fehlerIn(s)) && (aktiv.length > 0 || (anlegen && fremde.length > 0))
   const aendern = (i: number, a: Partial<Notenspalte>) => setSpalten(spalten.map((s) => (s.index === i ? { ...s, ...a } : s)))
 
@@ -148,7 +161,7 @@ export function IdoceoImport({ lg, hj: hjStart }: { lg: Lerngruppe; hj: 1 | 2 })
       if (!k) continue
       const r = spalteLesen(t, s, namen, regeln)
       unlesbar.push(...r.unlesbar)
-      uebernehmen(r.bewertung, 'iDoceo', lg, k, hj, false, bericht)
+      uebernehmen(r.bewertung, 'iDoceo', lg, k, hjVon(s), false, bericht)
     }
     setErgebnis({ bericht, unlesbar })
   }
@@ -158,14 +171,16 @@ export function IdoceoImport({ lg, hj: hjStart }: { lg: Lerngruppe; hj: 1 | 2 })
       rechts={t && !ergebnis && <button className="knopf flach" disabled={!bereit} onClick={importieren}>Importieren</button>}>
       {ergebnis ? <>
         <BerichtAnzeige b={ergebnis.bericht} />
+        <NurNoten ausgelassen={ausgelassen} />
         {ergebnis.unlesbar.length > 0 && <Gruppe titel="Nicht als Note lesbar" unter="Diese Zellen sind im Notenbuch leer geblieben. Bitte bei Bedarf von Hand eintragen.">
           {ergebnis.unlesbar.map((u, i) => <Zeile key={i} label={u} />)}
         </Gruppe>}
       </> : <>
-        <Gruppe unter={t ? undefined : 'In iDoceo die Klasse als CSV exportieren und die Datei hier wählen. Du siehst zuerst eine Vorschau, vorher wird nichts eingetragen.'}>
+        <Gruppe unter={t ? undefined : 'In iDoceo die Klasse als CSV exportieren und die Datei hier wählen. Es werden nur Noten übernommen, keine Raster, Punkte oder Prozentwerte. Du siehst zuerst eine Vorschau, vorher wird nichts eingetragen.'}>
           <DateiKnopf geladen={(neu, name) => { lade(neu); setDateiname(name) }}>{t ? 'Andere Datei wählen …' : '⤓ CSV-Datei wählen …'}</DateiKnopf>
-          {t && <div className="hinweis" role="status">{dateiname}: {namen.length} Schüler, {spalten.length} Spalten mit Inhalt</div>}
+          {t && <div className="hinweis" role="status">{dateiname}: {namen.length} Schüler, {waehlbar.filter((s) => !s.grund).length} Spalten mit Noten</div>}
         </Gruppe>
+        {t && <NurNoten ausgelassen={ausgelassen} />}
         {t && <>
           <Gruppe titel="Aufbau der Datei"><Aufbau t={t} setze={lade} />
             {t.spalten.name != null && t.spalten.vorname == null && t.spalten.nachname == null && <Schalter label="Nachname steht vorn" wert={nachnameZuerst} setze={setNachnameZuerst} />}
@@ -180,20 +195,21 @@ export function IdoceoImport({ lg, hj: hjStart }: { lg: Lerngruppe; hj: 1 | 2 })
           </>}
           <Gruppe titel="Ziel" unter="Erneuter Import mit gleichem Titel aktualisiert die Leistung, statt sie doppelt anzulegen.">
             <KategorieWahl lg={lg} wert={kategorie} setze={setKategorie} neuName={neuName} setzeNeuName={setNeuName} />
-            <Zeile label="Halbjahr"><Segment werte={[[1, '1. HJ'], [2, '2. HJ']]} wert={hj} setze={setHj} /></Zeile>
+            {aktiv.some((s) => !s.halbjahr) || !aktiv.length
+              ? <Zeile label="Halbjahr"><Segment werte={[[1, '1. HJ'], [2, '2. HJ']]} wert={hj} setze={setHj} /></Zeile>
+              : <Zeile label="Halbjahr"><span className="klein">aus der Datei: {([1, 2] as const).map((h) => `${aktiv.filter((s) => s.halbjahr === h).length} im ${h}. HJ`).join(', ')}</span></Zeile>}
           </Gruppe>
-          {!spalten.length && <Gruppe titel="Spalten"><div className="hinweis">Keine Spalten mit Werten gefunden. Bitte den Aufbau oben prüfen.</div></Gruppe>}
-          {spalten.map((s) => {
+          {!waehlbar.length && <Gruppe titel="Spalten"><div className="hinweis">Keine Spalten mit Noten gefunden. Bitte den Aufbau oben prüfen.</div></Gruppe>}
+          {waehlbar.map((s) => {
             const fehler = s.aktiv ? fehlerIn(s) : undefined
             const { bewertung, unlesbar } = spalteLesen(t, s, namen, regeln)
             return (
               <Gruppe key={s.index}>
                 <Schalter wert={s.aktiv} setze={(aktiv) => aendern(s.index, { aktiv })} label={<><strong>{s.titel || 'Ohne Titel'}</strong><div className="sehrklein">
-                  {s.aktiv ? [`${bewertung.eintraege.length} Werte`, unlesbar.length && `${unlesbar.length} nicht lesbar`, bewertung.eintraege.slice(0, 4).map((e) => (e.wert!.art === 'note' ? e.wert!.text : zahlText(e.wert!.wert))).join(' · ')].filter(Boolean).join(' · ') : s.grund ?? 'wird nicht übernommen'}</div></>} />
+                  {s.aktiv ? [`${bewertung.eintraege.length} Noten`, unlesbar.length && `${unlesbar.length} nicht lesbar`, bewertung.eintraege.slice(0, 4).map((e) => (e.wert!.art === 'note' ? e.wert!.text : '')).join(' · ')].filter(Boolean).join(' · ') : s.grund ?? 'wird nicht übernommen'}</div></>} />
                 {s.aktiv && <>
                   <Zeile label="Titel"><input value={s.titel} onChange={(e) => aendern(s.index, { titel: e.target.value })} /></Zeile>
-                  <Zeile label="Werte sind"><Segment werte={[['note', regeln.skala === 'punkte15' ? 'Notenpunkte' : 'Noten'], ['punkte', 'Punkte'], ['prozent', '%']]} wert={s.art} setze={(art) => aendern(s.index, { art })} /></Zeile>
-                  {s.art === 'punkte' && <Zeile label="Gesamtpunkte"><ZahlFeld wert={s.maxPunkte} setze={(maxPunkte) => aendern(s.index, { maxPunkte })} platzhalter="nötig" /></Zeile>}
+                  <Zeile label="Halbjahr"><Segment werte={[[1, '1. HJ'], [2, '2. HJ']]} wert={hjVon(s)} setze={(halbjahr) => aendern(s.index, { halbjahr })} /></Zeile>
                   <Zeile label={<>Datum{!s.datum && <div className="sehrklein">leer = heute, bei erneutem Import wie bisher</div>}</>}><input type="date" value={s.datum ?? ''} onChange={(e) => aendern(s.index, { datum: e.target.value || undefined })} /></Zeile>
                   <Zeile label="Kategorie">
                     <select value={ziele[s.index] ?? ''} onChange={(e) => { const { [s.index]: _, ...rest } = ziele; setZiele(e.target.value ? { ...rest, [s.index]: e.target.value } : rest) }}>

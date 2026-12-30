@@ -1,8 +1,8 @@
 // Schülerlisten (Untis, Schulverwaltung, Excel) und Notentabellen aus iDoceo als CSV lesen.
 // Der Aufbau unterscheidet sich je nach Export – Kopfzeile und Spalten werden deshalb erkannt und lassen sich ändern.
 
-import { leseZeilen, namenSpalten, normalisiert, type ImportBewertung, type ImportEintrag, type NamenZuordnung, type Rohwert } from './importe'
-import { leseZahl, parseNote, type Rechenregeln } from './notenformat'
+import { leseZeilen, namenSpalten, normalisiert, type ImportBewertung, type ImportEintrag, type NamenZuordnung } from './importe'
+import { parseNote, type Rechenregeln } from './notenformat'
 
 /** Bytes einer CSV-Datei lesen: UTF-8, UTF-16 (Excel „Unicode-Text“, Numbers) oder Windows-1252 (ältere Excel-CSV). */
 export function dekodiere(puffer: ArrayBuffer): string {
@@ -32,7 +32,10 @@ export function leseTabelle(text: string): Rohtabelle {
   const anteil = (i: number) => zeilen.filter((z) => istWort(z[i])).length / zeilen.length
   const text1 = Array.from({ length: breite }, (_, i) => i).filter((i) => anteil(i) > 0.6)
   const mehrereWoerter = text1.length > 0 && zeilen.filter((z) => /\S[\s,]+\S/.test(z[text1[0]] ?? '')).length > zeilen.length * 0.6
-  return { zeilen, kopf: -1, spalten: mehrereWoerter || text1.length === 1 ? { name: text1[0] } : text1.length ? { nachname: text1[0], vorname: text1[1] } : {} }
+  const spalten: NamenZuordnung = mehrereWoerter || text1.length === 1 ? { name: text1[0] } : text1.length ? { nachname: text1[0], vorname: text1[1] } : {}
+  // iDoceo lässt die Überschrift über den Namen leer: "","Jahresnote","2. HJ",…
+  const ohneTitel = text1.length > 0 && !zeilen[0][text1[0]] && zeilen[0].filter(Boolean).length > 0
+  return { zeilen, kopf: ohneTitel ? 0 : -1, spalten }
 }
 
 export const spaltenTitel = (t: Rohtabelle, i: number) => t.zeilen[t.kopf]?.[i] || `Spalte ${i + 1}`
@@ -75,24 +78,26 @@ export const alsNamenliste = (namen: TabellenName[]) => {
 
 // ---------- Notenspalten (iDoceo) ----------
 
-export type Spaltenart = 'note' | 'punkte' | 'prozent'
 export interface Notenspalte {
   index: number
   titel: string
   aktiv: boolean
-  art: Spaltenart
-  maxPunkte?: number
   datum?: string
-  anzahl: number
+  /** aus der Ordnerspalte „1. HJ“/„2. HJ“ davor; fehlt = unbekannt */
+  halbjahr?: 1 | 2
   /** Warum die Spalte nicht vorausgewählt ist */
   grund?: string
+  /** Raster, Punkte, Prozent oder Text: wird nie übernommen */
+  keineNoten: boolean
 }
 
 const PERSONLICH = /^(id|nr|nummer|number|code|e ?mail|mail|telefon|phone|tel|mobil|handy|adresse|address|strasse|plz|ort|geburt\w*|birth\w*|geschlecht|gender|alter|age|foto|photo|vater|mutter|father|mother|eltern|parents?|notizen|notes|bemerkung\w*|klasse|class|gruppe|group)( |$)/
 
-const note = (s: string) => s.replace(/[−–—]/g, '-').replace(/\s+/g, '')
-const zahl = (s: string) => leseZahl(s.replace('%', '').trim())
-
+// iDoceo hängt Symbole an Zellen und schreibt Noten mit Zahlenwert: „3- (3.3) ❌“
+const SYMBOL = /[\p{So}\uFE0F\u200D]/gu
+const ohneSymbol = (s: string) => s.replace(SYMBOL, '').trim()
+const symbole = (s: string) => (s.match(SYMBOL) ?? []).filter((x) => /\p{So}/u.test(x)).join('')
+const note = (s: string) => ohneSymbol(s).replace(/[−–—]/g, '-').replace(/\s+/g, '').replace(/^(.+?)\(\d+(?:[.,]\d+)?\)$/, '$1')
 function datumAus(s: string): string | undefined {
   const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(s)
   const de = /\b(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})\b/.exec(s)
@@ -102,32 +107,31 @@ function datumAus(s: string): string | undefined {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === `${j}-${m}-${t}` ? `${j}-${m}-${t}` : undefined
 }
 
-/** Schlägt vor, welche Spalten Noten sind und in welcher Form. */
+/** Findet die Notenspalten. Raster (19/36), Punkte und Prozent werden nicht umgerechnet, sondern ausgelassen. */
 export function notenSpalten(t: Rohtabelle, regeln: Rechenregeln): Notenspalte[] {
   const namen = namenAusTabelle(t)
   const belegt = new Set(Object.values(t.spalten))
   const daten = new Set(namen.map((n) => n.zeile))
   const erste = namen[0]?.zeile ?? t.zeilen.length
   const titelZahl = new Map<string, number>()
+  let halbjahr: 1 | 2 | undefined
   return Array.from({ length: spaltenZahl(t) }, (_, i) => i).flatMap((index): Notenspalte[] => {
     if (belegt.has(index)) return []
+    const ordner = /^([12]) (hj|halbjahr)$/.exec(normalisiert(t.zeilen[t.kopf]?.[index] ?? ''))
+    if (ordner) halbjahr = Number(ordner[1]) as 1 | 2
     const werte = [...daten].map((z) => t.zeilen[z][index] ?? '').filter(Boolean)
     if (!werte.length) return []
-    const roh = spaltenTitel(t, index)
-    const nr = (titelZahl.get(roh) ?? 0) + 1
-    titelZahl.set(roh, nr)
+    const roh = t.kopf >= 0 && !t.zeilen[t.kopf][index] ? `Ohne Titel (${spaltenTitel(t, index)})` : spaltenTitel(t, index)
+    const nr = (titelZahl.get(`${halbjahr} ${roh}`) ?? 0) + 1
+    titelZahl.set(`${halbjahr} ${roh}`, nr)
     const noten = werte.filter((w) => parseNote(note(w), regeln) != null).length
-    const zahlen = werte.map(zahl).filter((x) => x != null) as number[]
-    const max = /(?:\/|max\.?|von)\s*(\d+(?:[.,]\d+)?)\s*(?:p\b|punkte|pkt|be\b|\)|$)/i.exec(roh)
-    const art: Spaltenart = werte.some((w) => w.includes('%')) ? 'prozent' : max && zahlen.length ? 'punkte' : noten >= zahlen.length ? 'note' : 'punkte'
-    const lesbar = art === 'note' ? noten : zahlen.length
+    const keineNoten = noten < werte.length / 2
     const kopfzellen = t.zeilen.slice(0, erste).map((z) => z[index] ?? '')
-    const grund = istRechenspalte(roh) ? 'berechnet das Notenbuch selbst'
+    const grund = ordner || istRechenspalte(roh) ? 'berechnet das Notenbuch selbst'
       : PERSONLICH.test(normalisiert(roh)) ? 'keine Note'
-      : lesbar < werte.length / 2 ? 'enthält Text' : undefined
+      : keineNoten ? 'keine Noten' : undefined
     return [{
-      index, titel: nr > 1 ? `${roh} (${nr})` : roh, aktiv: !grund, art, grund, anzahl: werte.length,
-      maxPunkte: max && art === 'punkte' ? leseZahl(max[1]) : undefined,
+      index, titel: nr > 1 ? `${roh} (${nr})` : roh, aktiv: !grund, grund, halbjahr, keineNoten,
       datum: datumAus(roh) ?? kopfzellen.map(datumAus).find(Boolean),
     }]
   })
@@ -139,13 +143,8 @@ export function spalteLesen(t: Rohtabelle, sp: Notenspalte, namen: TabellenName[
   const eintraege = namen.flatMap((n): ImportEintrag[] => {
     const roh = (t.zeilen[n.zeile][sp.index] ?? '').trim()
     if (!roh) return []
-    let wert: Rohwert | undefined
-    if (sp.art === 'note') { if (parseNote(note(roh), regeln) != null) wert = { art: 'note', text: note(roh) } } else {
-      const v = zahl(roh)
-      if (v != null && v >= 0) wert = { art: sp.art, wert: v }
-    }
-    if (!wert) { unlesbar.push(`${n.vorname} ${n.nachname}: „${roh}“ (${sp.titel})`); return [] }
-    return [{ vorname: n.vorname, nachname: n.nachname, wert, fehlt: false }]
+    if (parseNote(note(roh), regeln) == null) { unlesbar.push(`${n.vorname} ${n.nachname}: „${roh}“ (${sp.titel})`); return [] }
+    return [{ vorname: n.vorname, nachname: n.nachname, wert: { art: 'note', text: note(roh) }, fehlt: false, ...(symbole(roh) ? { kommentar: `iDoceo-Markierung: ${symbole(roh)}` } : {}) }]
   })
-  return { bewertung: { titel: sp.titel.trim(), datum: sp.datum, gewicht: 0 /* unbekannt: 1 oder wie bisher */, maxPunkte: sp.art === 'punkte' ? sp.maxPunkte : undefined, eintraege }, unlesbar }
+  return { bewertung: { titel: sp.titel.trim(), datum: sp.datum, gewicht: 0 /* unbekannt: 1 oder wie bisher */, eintraege }, unlesbar }
 }
