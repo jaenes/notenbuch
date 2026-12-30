@@ -10,7 +10,7 @@ describe('Schülerliste aus CSV', () => {
   it('Untis-Export: Kurzname ist nicht der Nachname', () => {
     const csv = 'name\tlongName\tforeName\tgender\tbirthDate\tklasse.name\tid\nBauAnn\tBauer\tAnna Lena\tw\t01.02.2008\tBF1 WV 26c\t123\nSchPhi\tde Schutter\tPhillip\tm\t01.02.2008\tBF1 WV 26d\t124\n'
     expect(namen(csv)).toEqual([
-      { vorname: 'Anna Lena', nachname: 'Bauer', klasse: 'BF1 WV 26c' }, { vorname: 'Phillip', nachname: 'de Schutter', klasse: 'BF1 WV 26d' }])
+      { vorname: 'Anna Lena', nachname: 'Bauer', geburtsdatum: '2008-02-01', klasse: 'BF1 WV 26c' }, { vorname: 'Phillip', nachname: 'de Schutter', geburtsdatum: '2008-02-01', klasse: 'BF1 WV 26d' }])
   })
   it('„Name;Vorname“, voller Name und Umweg über das Textfeld', () => {
     expect(namen('Nr;Name;Vorname\n1;Bauer;Anna\n')).toEqual([{ vorname: 'Anna', nachname: 'Bauer', klasse: undefined }])

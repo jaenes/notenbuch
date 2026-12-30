@@ -7,6 +7,7 @@ import { berechne, jahresnote, schlechtesteNote, zaehlt, type EintragDaten, type
 import { HELP_TENDENZ, helpStand } from '../kern/help'
 import { uebersicht, heuteISO, tageBis, type LeistungInfo, type Punkt } from '../kern/notenschluss'
 import { Schulkalender } from '../kern/schultage'
+import { naechsterGeburtstag, type Geburtstag } from '../kern/geburtstag'
 
 const nachName = (a: Schueler, b: Schueler) =>
   `${a.nachname} ${a.vorname}`.localeCompare(`${b.nachname} ${b.vorname}`, 'de', { sensitivity: 'base' })
@@ -101,6 +102,25 @@ export class Abfragen {
   /** Dieselbe Person in anderen Fächern und Kursen */
   geschwister(s: Schueler): Schueler[] {
     return (this.personen.get(this.person(s)) ?? []).filter((x) => x.id !== s.id)
+  }
+
+  /** Kann auch nur in einem anderen Fach derselben Person eingetragen sein */
+  geburtsdatum(s: Schueler): string | undefined {
+    return s.geburtsdatum ?? this.geschwister(s).find((x) => x.geburtsdatum)?.geburtsdatum
+  }
+
+  /** Geburtstage von heute bis in `tage` Tagen, jede Person einmal */
+  geburtstage(schuljahrId: string, tage: number, heute = heuteISO()) {
+    const m = new Map<string, Geburtstag & { s: Schueler; lg: Lerngruppe; klassen: string[] }>()
+    for (const lg of this.lerngruppen(schuljahrId)) for (const s of this.schueler(lg.id)) {
+      const datum = this.geburtsdatum(s)
+      const g = datum ? naechsterGeburtstag(datum, heute) : undefined
+      if (!g || g.tage > tage) continue
+      const da = m.get(this.person(s))
+      if (!da) m.set(this.person(s), { ...g, s, lg, klassen: [lg.name] })
+      else if (!da.klassen.includes(lg.name)) da.klassen.push(lg.name)
+    }
+    return [...m.values()].sort((a, b) => a.tage - b.tage || nachName(a.s, b.s))
   }
 
   /** Jede Person der Klasse einmal, auch wenn nicht alle in jedem Fach sitzen */

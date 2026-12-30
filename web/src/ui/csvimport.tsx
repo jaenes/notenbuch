@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { store, useDaten } from '../daten/store'
-import type { Lerngruppe } from '../daten/modell'
-import { bekannte, schuelerAnlegen } from '../daten/klasse'
+import type { Lerngruppe, Schueler } from '../daten/modell'
+import { bekannte, personAendern, schuelerAnlegen } from '../daten/klasse'
 import { leererBericht, uebernehmen, zuordnen, type ImportBericht } from '../daten/importieren'
 import { namenSpalten, normalisiert, type NamenZuordnung } from '../kern/importe'
 import { alsNamenliste, dekodiere, leseTabelle, namenAusTabelle, notenSpalten, spalteLesen, spaltenTitel, spaltenZahl, type Notenspalte, type Rohtabelle, type TabellenName } from '../kern/tabellenimport'
 import { BerichtAnzeige, KategorieWahl, NEU, zielKategorie } from './importe'
 import { Verknuepfung } from './formulare'
-import { Blatt, Gruppe, Schalter, Segment, Zeile, useBlatt } from './basis'
+import { Blatt, Gruppe, Schalter, Segment, Zeile, useBlatt, zeigeHinweis } from './basis'
 
 const ganz = (n: { vorname: string; nachname: string }) => normalisiert(`${n.vorname} ${n.nachname}`)
 
@@ -59,20 +59,37 @@ function Aufbau({ t, setze, mitKlasse }: { t: Rohtabelle; setze: (t: Rohtabelle)
           {t.zeilen.slice(0, 15).map((z, i) => <option key={i} value={i}>{`Zeile ${i + 1}: ${z.filter(Boolean).slice(0, 3).join(', ').slice(0, 40)}`}</option>)}
         </select>
       </Zeile>
-      {spalte('Vorname', 'vorname')}{spalte('Nachname', 'nachname')}{spalte('Ganzer Name', 'name')}{mitKlasse && spalte('Klasse', 'klasse')}
+      {spalte('Vorname', 'vorname')}{spalte('Nachname', 'nachname')}{spalte('Ganzer Name', 'name')}{mitKlasse && <>{spalte('Klasse', 'klasse')}{spalte('Geburtsdatum', 'geburtsdatum')}</>}
     </>
   )
 }
 
+function UntisHilfe() {
+  return (
+    <details className="hinweis klein untis-hilfe">
+      <summary>So kommst du in Untis an die Datei</summary>
+      <ol><li>„Stammdaten“ auswählen</li><li>Klasse wählen</li><li>Unten auf „Berichte“ klicken</li><li>„Schüler“ wählen und als CSV sichern</li></ol>
+      <p>Diese Datei heißt meist „Student_…“ und enthält auch das Geburtsdatum. In der Liste aus dem Unterricht („LessonStudentList…“) fehlt es.</p>
+    </details>
+  )
+}
+
 /** Schülerliste aus einer CSV-Datei ins Textfeld übernehmen – dort lässt sie sich noch ändern. */
-export function SchuelerCSV({ text, setze, klasse, vorhanden = [] }: { text: string; setze: (t: string) => void; klasse?: string; vorhanden?: { vorname: string; nachname: string }[] }) {
+export function SchuelerCSV({ text, setze, klasse, vorhanden = [] }: { text: string; setze: (t: string) => void; klasse?: string; vorhanden?: Schueler[] }) {
   const [datei, setDatei] = useState<{ t: Rohtabelle; name: string; davor: string; nur: string } | null>(null)
+  const q = useDaten()
   const da = new Set(vorhanden.map(ganz))
   const auswerten = (t: Rohtabelle, nur: string) => {
     const alle = namenAusTabelle(t)
     const gewaehlt = alle.filter((n) => !nur || n.klasse === nur)
     const neu = gewaehlt.filter((n) => !da.has(ganz(n)))
-    return { klassen: [...new Set(alle.flatMap((n) => n.klasse ?? []))], neu, doppelt: gewaehlt.length - neu.length }
+    // Wer schon in der Gruppe ist: fehlende oder andere Geburtsdaten; gleiche Namen sind nicht eindeutig
+    const geboren = gewaehlt.flatMap((n) => {
+      const s = vorhanden.filter((x) => ganz(x) === ganz(n))
+      return n.geburtsdatum && s.length === 1 && gewaehlt.filter((x) => ganz(x) === ganz(n)).length === 1 && q.geburtsdatum(s[0]) !== n.geburtsdatum
+        ? [{ s: s[0], geburtsdatum: n.geburtsdatum }] : []
+    })
+    return { geboren, mitDatum: neu.filter((n) => n.geburtsdatum).length, klassen: [...new Set(alle.flatMap((n) => n.klasse ?? []))], neu, doppelt: gewaehlt.length - neu.length }
   }
   const uebernimm = (d: NonNullable<typeof datei>) => {
     setDatei(d)
@@ -81,12 +98,18 @@ export function SchuelerCSV({ text, setze, klasse, vorhanden = [] }: { text: str
   const passend = (t: Rohtabelle) => auswerten(t, '').klassen.find((k) => klasse && normalisiert(k) === normalisiert(klasse)) ?? ''
   const stand = datei && auswerten(datei.t, datei.nur)
   return (
-    <Gruppe titel="Aus CSV-Datei" unter={datei ? 'Die Namen stehen jetzt im Textfeld. Dort kannst du sie vor dem Sichern noch ändern oder löschen.' : 'Zum Beispiel die Schülerliste aus WebUntis oder eine Excel-Liste, als CSV gesichert.'}>
+    <Gruppe titel="Aus CSV-Datei" unter={datei ? 'Die Namen stehen jetzt im Textfeld. Dort kannst du sie vor dem Sichern noch ändern oder löschen.' : 'Eine Schülerliste aus Untis oder eine Excel-Liste, als CSV gesichert. Geburtsdaten werden mit übernommen.'}>
+      <UntisHilfe />
       <DateiKnopf geladen={(t, name) => uebernimm({ t, name, davor: datei ? datei.davor : text.trim(), nur: passend(t) })}>{datei ? 'Andere Datei wählen …' : '⤓ CSV-Datei wählen …'}</DateiKnopf>
       {datei && stand && <>
         <div className="hinweis" role="status" style={stand.neu.length ? undefined : { color: 'var(--orange)' }}>
-          {datei.name}: {stand.neu.length} neue Namen{stand.doppelt ? `, ${stand.doppelt} sind schon in der Gruppe` : ''}{!stand.neu.length && !stand.doppelt ? '. Bitte die Spalten unten prüfen.' : ''}
+          {datei.name}: {stand.neu.length} neue Namen{stand.mitDatum ? ` (${stand.mitDatum} mit Geburtsdatum)` : ''}{stand.doppelt ? `, ${stand.doppelt} sind schon in der Gruppe` : ''}{!stand.neu.length && !stand.doppelt ? '. Bitte die Spalten unten prüfen.' : ''}
         </div>
+        {stand.geboren.length > 0 && <Zeile><button className="link" onClick={() => {
+          store.alleSchreiben(stand.geboren.flatMap(({ s, geburtsdatum }) => personAendern(q, s, { geburtsdatum })))
+          zeigeHinweis(`${stand.geboren.length} ${stand.geboren.length === 1 ? 'Geburtsdatum' : 'Geburtsdaten'} eingetragen`)
+        }}>🎂 {stand.geboren.length} {stand.geboren.length === 1 ? 'Geburtsdatum' : 'Geburtsdaten'} bei vorhandenen Schülern eintragen</button></Zeile>}
+        {datei.t.spalten.geburtsdatum == null && <div className="hinweis klein">In dieser Datei stehen keine Geburtsdaten. Der Untis-Weg oben liefert eine Liste mit Geburtsdatum.</div>}
         {stand.klassen.length > 1 && <Zeile label="Nur Klasse">
           <select value={datei.nur} onChange={(e) => uebernimm({ ...datei, nur: e.target.value })}>
             <option value="">alle</option>

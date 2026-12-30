@@ -2,6 +2,7 @@
 // Der Aufbau unterscheidet sich je nach Export – Kopfzeile und Spalten werden deshalb erkannt und lassen sich ändern.
 
 import { leseZeilen, namenSpalten, normalisiert, type ImportBewertung, type ImportEintrag, type NamenZuordnung } from './importe'
+import { datumDeutsch, leseGeburtsdatum } from './geburtstag'
 import { parseNote, type Rechenregeln } from './notenformat'
 
 /** Bytes einer CSV-Datei lesen: UTF-8, UTF-16 (Excel „Unicode-Text“, Numbers) oder Windows-1252 (ältere Excel-CSV). */
@@ -45,11 +46,11 @@ const RECHENWORT = /^(durchschnitt|mittelwert|mittel|schnitt|klassenschnitt|aver
 /** Durchschnitt, Summe, Zeugnisnote: rechnet das Notenbuch selbst */
 export const istRechenspalte = (titel: string) => RECHENWORT.test(normalisiert(titel)) || /[øØ∅]/.test(titel)
 
-export interface TabellenName { vorname: string; nachname: string; klasse?: string; zeile: number }
+export interface TabellenName { vorname: string; nachname: string; klasse?: string; geburtsdatum?: string; zeile: number }
 
 /** Namen aus den Datenzeilen; Zeilen ohne Namen und Fußzeilen wie „Durchschnitt“ fallen weg. */
 export function namenAusTabelle(t: Rohtabelle, nachnameZuerst = false): TabellenName[] {
-  const { vorname: v, nachname: n, name, klasse } = t.spalten
+  const { vorname: v, nachname: n, name, klasse, geburtsdatum } = t.spalten
   return t.zeilen.flatMap((z, zeile): TabellenName[] => {
     if (zeile <= t.kopf) return []
     const zelle = (i?: number) => (i == null ? '' : (z[i] ?? '').replace(/\s+/g, ' ').trim())
@@ -66,14 +67,15 @@ export function namenAusTabelle(t: Rohtabelle, nachnameZuerst = false): Tabellen
     }
     const ganz = `${vorname} ${nachname}`.trim()
     if (!/\p{L}/u.test(ganz) || istRechenspalte(ganz)) return []
-    return [{ vorname, nachname, klasse: zelle(klasse) || undefined, zeile }]
+    const geboren = leseGeburtsdatum(zelle(geburtsdatum))
+    return [{ vorname, nachname, klasse: zelle(klasse) || undefined, ...(geboren ? { geburtsdatum: geboren } : {}), zeile }]
   })
 }
 
 /** Eine Zeile je Person, wie im Textfeld „Schüler hinzufügen“. */
 export const alsNamenliste = (namen: TabellenName[]) => {
-  const sauber = (s: string) => s.replace(/[(),]/g, ' ').replace(/\s+/g, ' ').trim()
-  return namen.map((n) => `${sauber(n.nachname)}, ${sauber(n.vorname)}${n.klasse ? ` (${sauber(n.klasse)})` : ''}`).join('\n')
+  const sauber = (s: string) => s.replace(/[(),*]/g, ' ').replace(/\s+/g, ' ').trim()
+  return namen.map((n) => `${sauber(n.nachname)}, ${sauber(n.vorname)}${n.klasse ? ` (${sauber(n.klasse)})` : ''}${n.geburtsdatum ? ` *${datumDeutsch(n.geburtsdatum)}` : ''}`).join('\n')
 }
 
 // ---------- Notenspalten (iDoceo) ----------

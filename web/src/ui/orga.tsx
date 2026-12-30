@@ -1,6 +1,7 @@
 // Orga-Spalten für Klassenlehrer: abhaken, was eingesammelt oder erledigt ist. Zählt nie in Noten.
 
 import { store, useDaten } from '../daten/store'
+import { GeburtstagMarke } from './geburtstag'
 import type { Lerngruppe, OrgaSpalte } from '../daten/modell'
 import { ORGA_VORSCHLAEGE, orgaHaken } from '../daten/klasse'
 import { Avatar, Blatt, Gruppe, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
@@ -55,7 +56,7 @@ export function OrgaTab({ lg, suche }: { lg: Lerngruppe; suche: string }) {
               <tr key={person}>
                 <td className="namen"><button className="namenszelle" onClick={() => oeffnen(<SchuelerDetail id={x.id} hj={q.halbjahrVon(lg)} />)}>
                   <Avatar s={x} groesse={30} />
-                  <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? x.vorname : x.nachname}</strong><span className="sehrklein" style={{ whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? x.nachname : x.vorname}</span></span>
+                  <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? x.vorname : x.nachname}<GeburtstagMarke s={x} /></strong><span className="sehrklein" style={{ whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? x.nachname : x.vorname}</span></span>
                 </button></td>
                 {spalten.map((s) => {
                   const an = !!q.orgaEintrag(s.id, person)?.erledigt

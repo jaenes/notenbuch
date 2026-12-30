@@ -167,7 +167,7 @@ export interface Zuordnung {
   vorname?: number; nachname?: number; name?: number; punkte?: number; note?: number; prozent?: number
 }
 
-export interface NamenZuordnung { vorname?: number; nachname?: number; name?: number; klasse?: number }
+export interface NamenZuordnung { vorname?: number; nachname?: number; name?: number; klasse?: number; geburtsdatum?: number }
 
 const spalteFinden = (kopf: string[], woerter: string[]) => {
   const n = kopf.map(normalisiert)
@@ -182,6 +182,7 @@ export function namenSpalten(kopf: string[]): NamenZuordnung {
     vorname: spalteFinden(kopf, ['vorname', 'vornamen', 'rufname', 'first name', 'firstname', 'forename', 'given name', 'nombre']),
     nachname: spalteFinden(kopf, ['nachname', 'familienname', 'zuname', 'langname', 'last name', 'lastname', 'longname', 'surname', 'family name', 'apellidos', 'apellido']),
     klasse: spalteFinden(kopf, ['klasse', 'klasse name', 'stammklasse', 'class']),
+    geburtsdatum: spalteFinden(kopf, ['geburtsdatum', 'geburtstag', 'geb datum', 'geb', 'geboren', 'birthdate', 'birth date', 'date of birth', 'birthday']),
   }
   if (z.vorname != null && z.nachname != null) return z
   const name = spalteFinden(kopf, ['name', 'schuler', 'schueler', 'schuler in', 'schulerin', 'schulername', 'student', 'students', 'student name', 'full name', 'alumno'])
@@ -193,7 +194,7 @@ export function namenSpalten(kopf: string[]): NamenZuordnung {
 
 export function vorschlag(kopf: string[]): Zuordnung {
   const finde = (woerter: string[]) => spalteFinden(kopf, woerter)
-  const { klasse: _, ...z }: NamenZuordnung & Zuordnung = namenSpalten(kopf)
+  const { klasse: _, geburtsdatum: _g, ...z }: NamenZuordnung & Zuordnung = namenSpalten(kopf)
   z.punkte = finde(['punkte', 'erreichte punkte', 'punktzahl', 'points', 'score', 'be'])
   z.note = finde(['note', 'grade', 'notenpunkte'])
   // „%“ wird beim Normalisieren entfernt – darum Original prüfen

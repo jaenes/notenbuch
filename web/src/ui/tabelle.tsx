@@ -1,3 +1,4 @@
+import { GeburtstagMarke } from './geburtstag'
 import { useState } from 'react'
 import { useDaten } from '../daten/store'
 import type { Eintrag, Kategorie, Leistung, Lerngruppe, Schueler } from '../daten/modell'
@@ -234,7 +235,7 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
                 <button className="namenszelle" onClick={() => oeffnen(<SchuelerDetail id={s.id} hj={aktuell} />)}>
                   <Avatar s={s} groesse={30} />
                   <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                    <strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? s.vorname : s.nachname}</strong>
+                    <strong style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? s.vorname : s.nachname}<GeburtstagMarke s={s} /></strong>
                     <span className="sehrklein" style={{ whiteSpace: 'nowrap' }}>{ordnung === 'vorname' ? s.nachname : s.vorname}{s.klasse && s.klasse !== lg.name && <span className="stammklasse"> · {s.klasse}</span>}
                       {zuWenig[s.id] != null && <span className="zu-wenig" title={`Erst ${zuWenig[s.id]} von mindestens ${mindest} Noten im ${aktuell}. Halbjahr`}>⚠︎ {zuWenig[s.id]}/{mindest}</span>}
                     </span>

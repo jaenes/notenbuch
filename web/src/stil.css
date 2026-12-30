@@ -746,3 +746,12 @@ body:has(.app.schmal .lg-kopf) { background: color-mix(in srgb, var(--kopf-fach,
   background: linear-gradient(var(--leiste), transparent 64px), linear-gradient(var(--sl-schleier), var(--sl-schleier)), var(--sl-bg); }
 /* installierte App: Abstand, damit die Weichzeichnung des iPhones den Titel nicht erfasst */
 [data-installiert] .app.schmal .sl-titel { padding-top: 26px; }
+
+/* Geburtstage */
+.geburtstag { margin-left: 4px; font-size: 14px; }
+.geburtstag-text { display: block; font-size: 12px; font-weight: 600; color: var(--akzent); }
+.geburtstag-heute { background: color-mix(in srgb, var(--akzent) 10%, transparent); }
+.untis-hilfe { display: block; }
+.untis-hilfe summary { cursor: pointer; color: var(--akzent); }
+.untis-hilfe ol { margin: 8px 0; padding-left: 22px; }
+.untis-hilfe p { margin: 0; }

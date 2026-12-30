@@ -100,7 +100,8 @@ function MiniCountdown({ sj }: { sj: Schuljahr }) {
   const kommend = q.termine(sj).filter((t) => t.datum && t.datum >= heute)
     .map((t) => ({ ...t, st: q.schultageBis(sj, t.datum!, heute) }))
     .sort((a, b) => a.datum!.localeCompare(b.datum!))
-  if (!kommend.length) return null
+  const geburtstage = q.geburtstage(sj.id, 0)
+  if (!kommend.length && !geburtstage.length) return null
   const warnungen = q.lerngruppen(sj.id).reduce((n, lg) => n + q.anstehend(lg, q.halbjahrVon(lg)).slice(1).filter((p) => p.dringlichkeit >= 2).length, 0)
   return (
     <button className="mini-countdown" onClick={() => geheZu({ seite: 'anstehend' })}>
@@ -114,6 +115,7 @@ function MiniCountdown({ sj }: { sj: Schuljahr }) {
             </span>
           </span>
         ))}
+        {geburtstage.length > 0 && <span className="klein">🎂 Heute: {geburtstage.map(({ s, lg }) => `${s.vorname} (${lg.name})`).join(', ')}</span>}
         {warnungen > 0 && <span className="klein">⚠️ {warnungen} dringende Punkte offen</span>}
       </span>
       <span className="klein" aria-hidden>›</span>

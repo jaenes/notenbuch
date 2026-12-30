@@ -248,7 +248,7 @@ export function Verknuepfung({ alt, wert, setze }: { alt: (Schueler | undefined)
   )
 }
 
-const NAMEN_HILFE = 'Eine Person pro Zeile: „Vorname Nachname“ oder „Nachname, Vorname“. Bei gemischten Kursen kannst du die Klasse in Klammern dahinter schreiben.'
+const NAMEN_HILFE = 'Eine Person pro Zeile: „Vorname Nachname“ oder „Nachname, Vorname“. Bei gemischten Kursen kannst du die Klasse in Klammern dahinter schreiben, das Geburtsdatum als *01.02.2008.'
 
 export function SchuelerHinzufuegen({ lg }: { lg: Lerngruppe }) {
   const q = useDaten()
@@ -272,7 +272,7 @@ export function SchuelerHinzufuegen({ lg }: { lg: Lerngruppe }) {
     <Blatt titel="Schüler hinzufügen" links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
       rechts={<button className="knopf flach" disabled={!namen.length} onClick={hinzufuegen}>Hinzufügen</button>}>
       <Gruppe unter={NAMEN_HILFE + ' Fotos kannst du danach beim Schüler hinzufügen.'}>
-        <Zeile><textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={'Anna Bauer\nCelik, Ben (HBF W 25b)'} /></Zeile>
+        <Zeile><textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={'Anna Bauer\nCelik, Ben (HBF W 25b) *01.02.2008'} /></Zeile>
       </Gruppe>
       <SchuelerCSV text={text} setze={setText} klasse={lg.name} vorhanden={q.schueler(lg.id)} />
       <Verknuepfung alt={alt} wert={verknuepfen} setze={setVerknuepfen} />

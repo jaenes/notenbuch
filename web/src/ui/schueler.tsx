@@ -4,7 +4,7 @@ import type { Lerngruppe, Schueler, Ueberschreibung } from '../daten/modell'
 import { Avatar, Blatt, Gruppe, Note, NotenFeld, Schalter, Segment, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
 import { dezimal, zahlText, type Rechenregeln } from '../kern/notenformat'
 import { runden } from '../kern/rechner'
-import { kurzDatum } from '../kern/notenschluss'
+import { heuteISO, kurzDatum } from '../kern/notenschluss'
 import { EintragBlatt } from './eintrag'
 import { personAendern } from '../daten/klasse'
 import { SchuelerHinzufuegen } from './formulare'
@@ -13,6 +13,7 @@ import { PdfExport } from './pdfexport'
 import { StatusMarke } from './statusmarke'
 import { geordnet, namePasst } from '../kern/namen'
 import { useOrdnung } from './namen'
+import { GeburtstagMarke } from './geburtstag'
 
 export function SchuelerListe({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: 1 | 2; suche: string }) {
   const ordnung = useOrdnung()
@@ -31,7 +32,7 @@ export function SchuelerListe({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell:
             <div key={s.id} className="zeile klickbar" onClick={() => oeffnen(<SchuelerDetail id={s.id} hj={aktuell} />)}>
               <Avatar s={s} groesse={42} />
               <div className="label">
-                <strong>{s.vorname} {s.nachname}</strong>
+                <strong>{s.vorname} {s.nachname}</strong> <GeburtstagMarke s={s} />
                 <div className="klein">{e.berechneterSchnitt != null ? `Schnitt ${aktuell}. HJ ${dezimal(e.berechneterSchnitt)}` : `${aktuell}. HJ: noch keine Noten`}</div>
               </div>
               {aktuell === 2 && (
@@ -97,11 +98,12 @@ export function SchuelerDetail({ id, hj: hjStart }: { id: string; hj: 1 | 2 }) {
         <Zeile label="Vorname"><input value={s.vorname} onChange={(e) => person({ vorname: e.target.value })} /></Zeile>
         <Zeile label="Nachname"><input value={s.nachname} onChange={(e) => person({ nachname: e.target.value })} /></Zeile>
         <Zeile label="Stammklasse"><input value={s.klasse ?? ''} placeholder={lg.name} onChange={(e) => person({ klasse: e.target.value || undefined })} /></Zeile>
+        <Zeile label={<>Geburtsdatum <GeburtstagMarke s={s} text /></>}><input type="date" aria-label="Geburtsdatum" min="1900-01-01" max={heuteISO()} value={q.geburtsdatum(s) ?? ''} onChange={(e) => person({ geburtsdatum: e.target.value || undefined })} /></Zeile>
         <Zeile><textarea value={s.notiz} rows={2} placeholder="Notiz" onChange={(e) => store.aendern(s, { notiz: e.target.value })} /></Zeile>
       </Gruppe>
 
       {andere.length > 0 && (
-        <Gruppe titel="Auch in" unter="Name, Foto und Stammklasse gelten überall, Noten und Notiz nur im jeweiligen Fach.">
+        <Gruppe titel="Auch in" unter="Name, Foto, Stammklasse und Geburtsdatum gelten überall, Noten und Notiz nur im jeweiligen Fach.">
           {andere.map((x) => <Zeile key={x.id} label={wo(x)} onClick={() => oeffnen(<SchuelerDetail id={x.id} hj={hjStart} />)}><span className="klein">›</span></Zeile>)}
         </Gruppe>
       )}

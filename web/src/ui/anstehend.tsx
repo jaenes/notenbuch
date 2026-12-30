@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Gruppe, Segment, useBlatt } from './basis'
 import { tageBis, heuteISO, kurzDatum, type Punkt } from '../kern/notenschluss'
 import { aktuellesHalbjahrAus } from '../daten/abfragen'
+import { Geburtstage } from './geburtstag'
 import { FARBEN, type Lerngruppe, type Schuljahr } from '../daten/modell'
 import { SymbolBild } from './symbol'
 import { geheZu } from '../App'
@@ -39,6 +40,7 @@ export function GesamtAnstehend({ zurueck }: { zurueck: boolean }) {
             const termine = q.termine(sj)
             return (
               <>
+                <Geburtstage sj={sj} />
                 {termine.map((t) => (
                   <div key={t.abteilungId ?? 'ohne'}>
                     <Gruppe titel={t.titel ? `${t.titel} · Schuljahr ${sj.name}` : `Schuljahr ${sj.name}`}>

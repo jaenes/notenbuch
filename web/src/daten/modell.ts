@@ -75,6 +75,8 @@ export interface Schueler extends Basis {
   personId?: string
   /** Stammklasse, wenn der Kurs aus mehreren Klassen gemischt ist */
   klasse?: string
+  /** YYYY-MM-DD */
+  geburtsdatum?: string
   notiz: string
   /** Kleines JPEG als Data-URL */
   foto?: string

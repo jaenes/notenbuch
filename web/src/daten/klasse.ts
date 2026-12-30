@@ -4,22 +4,27 @@
 import type { Abfragen } from './abfragen'
 import { neueId, type Datensatz, type Lerngruppe, type OrgaEintrag, type OrgaSpalte, type Schueler } from './modell'
 import { normalisiert } from '../kern/importe'
+import { leseGeburtsdatum } from '../kern/geburtstag'
 
-export interface NeuerName { vorname: string; nachname: string; klasse?: string }
+export interface NeuerName { vorname: string; nachname: string; klasse?: string; geburtsdatum?: string }
 
-/** „Vorname Nachname“ oder „Nachname, Vorname“ pro Zeile, dahinter wahlweise die Klasse in Klammern. */
+/** „Vorname Nachname“ oder „Nachname, Vorname“ pro Zeile, dahinter wahlweise die Klasse in Klammern und „*01.02.2008“. */
 export function namenLesen(text: string): NeuerName[] {
-  return text.split(/\r?\n/).map((z) => z.trim()).filter(Boolean).map((zeile) => {
+  return text.split(/\r?\n/).map((z) => z.trim()).filter(Boolean).map((ganz) => {
+    const g = /^(.*\S)\s*\*\s*(\d[\d./-]*)$/.exec(ganz)
+    const geburtsdatum = leseGeburtsdatum(g?.[2])
+    const zeile = g ? g[1] : ganz
+    const rest = geburtsdatum ? { geburtsdatum } : {}
     const m = /^(.*\S)\s*\(([^()]+)\)$/.exec(zeile)
     const z = m ? m[1] : zeile
     const klasse = m?.[2].trim() || undefined
     if (z.includes(',')) {
       const [nachname, vorname] = z.split(',', 2).map((x) => x.trim())
-      return { vorname: vorname ?? '', nachname, klasse }
+      return { vorname: vorname ?? '', nachname, klasse, ...rest }
     }
     const w = z.split(/\s+/)
     const nachname = w.pop() ?? ''
-    return { vorname: w.join(' '), nachname, klasse }
+    return { vorname: w.join(' '), nachname, klasse, ...rest }
   })
 }
 
@@ -49,6 +54,7 @@ export function schuelerAnlegen(namen: NeuerName[], q: Abfragen, lg: Pick<Lerngr
     return {
       typ: 'schueler', id: neueId(), geaendert: 0, lerngruppeId: lg.id, vorname: n.vorname, nachname: n.nachname, notiz: '',
       ...(klasse && normalisiert(klasse) !== normalisiert(lg.name) ? { klasse } : {}),
+      ...(n.geburtsdatum ?? (s && q.geburtsdatum(s)) ? { geburtsdatum: n.geburtsdatum ?? q.geburtsdatum(s!) } : {}),
       ...(s ? { personId: q.person(s), externeId: s.externeId, foto: s.foto } : {}),
     }
   })
@@ -58,8 +64,8 @@ export function schuelerAnlegen(namen: NeuerName[], q: Abfragen, lg: Pick<Lerngr
 export const schuelerKopieren = (q: Abfragen, von: Lerngruppe, zielId: string): Schueler[] =>
   q.klassenliste(von).map((s) => ({ ...s, id: neueId(), geaendert: 0, lerngruppeId: zielId, personId: q.person(s), notiz: '' }))
 
-/** Name, Foto und Klasse gelten überall, wo die Person sitzt. */
-export const personAendern = (q: Abfragen, s: Schueler, a: Partial<Pick<Schueler, 'vorname' | 'nachname' | 'foto' | 'klasse'>>): Datensatz[] =>
+/** Name, Foto, Klasse und Geburtsdatum gelten überall, wo die Person sitzt. */
+export const personAendern = (q: Abfragen, s: Schueler, a: Partial<Pick<Schueler, 'vorname' | 'nachname' | 'foto' | 'klasse' | 'geburtsdatum'>>): Datensatz[] =>
   [s, ...q.geschwister(s)].map((x) => ({ ...x, ...a }))
 
 export const klasseAendern = (q: Abfragen, lg: Lerngruppe, a: Partial<Pick<Lerngruppe, 'name' | 'klassenlehrer'>>): Datensatz[] =>
