@@ -127,10 +127,13 @@ export function leseHelpDesk(text: string): ImportPaket {
 
 export interface CSVTabelle { kopf: string[]; zeilen: string[][] }
 
-export function leseCSV(roh: string): CSVTabelle {
-  const t = roh.replace(/^﻿/, '')
-  const erste = t.split(/\r?\n/)[0] ?? ''
-  const trenner = [';', ',', '\t'].reduce((a, b) => (erste.split(b).length > erste.split(a).length ? b : a), ';')
+/** Zerlegt CSV-Text in Zellen; das Trennzeichen (; , Tab) ergibt sich aus den ersten Zeilen. */
+export function leseZeilen(roh: string): string[][] {
+  const t = roh.replace(/^\uFEFF/, '').replace(/^sep=.\r?\n/i, '')
+  const anfang = t.split(/\r?\n/).filter((z) => z.trim()).slice(0, 10).map((z) => z.replace(/"[^"]*"/g, ''))
+  // in den meisten Zeilen vorhanden zählt mehr als häufig: „Bauer, Anna;2,3;1,7“ trennt mit Semikolon
+  const rang = (c: string) => { const n = anfang.map((z) => z.split(c).length - 1); return n.filter(Boolean).length * 1000 + (c === ',' ? 0 : 500) * (n.some(Boolean) ? 1 : 0) + n.reduce((x, y) => x + y, 0) }
+  const trenner = [';', ',', '\t'].reduce((x, y) => (rang(y) > rang(x) ? y : x))
   const zeilen: string[][] = []
   let zeile: string[] = []
   let feld = ''
@@ -152,26 +155,45 @@ export function leseCSV(roh: string): CSVTabelle {
   }
   zeile.push(feld)
   if (zeile.some((f) => f.trim())) zeilen.push(zeile)
-  const sauber = zeilen.map((z) => z.map((f) => f.trim()))
-  return { kopf: sauber[0] ?? [], zeilen: sauber.slice(1) }
+  return zeilen.map((z) => z.map((f) => f.trim()))
+}
+
+export function leseCSV(roh: string): CSVTabelle {
+  const [kopf = [], ...zeilen] = leseZeilen(roh)
+  return { kopf, zeilen }
 }
 
 export interface Zuordnung {
   vorname?: number; nachname?: number; name?: number; punkte?: number; note?: number; prozent?: number
 }
 
-export function vorschlag(kopf: string[]): Zuordnung {
-  const finde = (woerter: string[]) => {
-    const i = kopf.findIndex((k) => {
-      const n = normalisiert(k)
-      return woerter.some((w) => n === w || n.startsWith(w + ' '))
-    })
-    return i >= 0 ? i : undefined
+export interface NamenZuordnung { vorname?: number; nachname?: number; name?: number; klasse?: number }
+
+const spalteFinden = (kopf: string[], woerter: string[]) => {
+  const n = kopf.map(normalisiert)
+  for (const w of woerter) { const i = n.indexOf(w); if (i >= 0) return i }
+  const i = n.findIndex((k) => woerter.some((w) => k.startsWith(w + ' ')))
+  return i >= 0 ? i : undefined
+}
+
+/** Namensspalten an der Überschrift erkennen (deutsch, englisch, spanisch, Untis: longName/foreName). */
+export function namenSpalten(kopf: string[]): NamenZuordnung {
+  const z: NamenZuordnung = {
+    vorname: spalteFinden(kopf, ['vorname', 'vornamen', 'rufname', 'first name', 'firstname', 'forename', 'given name', 'nombre']),
+    nachname: spalteFinden(kopf, ['nachname', 'familienname', 'zuname', 'langname', 'last name', 'lastname', 'longname', 'surname', 'family name', 'apellidos', 'apellido']),
+    klasse: spalteFinden(kopf, ['klasse', 'klasse name', 'stammklasse', 'class']),
   }
-  const z: Zuordnung = {}
-  z.vorname = finde(['vorname', 'first name', 'firstname'])
-  z.nachname = finde(['nachname', 'familienname', 'last name', 'lastname', 'surname'])
-  if (z.vorname == null || z.nachname == null) z.name = finde(['name', 'schuler', 'schueler', 'schuler in', 'student'])
+  if (z.vorname != null && z.nachname != null) return z
+  const name = spalteFinden(kopf, ['name', 'schuler', 'schueler', 'schuler in', 'schulerin', 'schulername', 'student', 'students', 'student name', 'full name', 'alumno'])
+  // „Name; Vorname“: dann ist „Name“ der Nachname
+  if (z.vorname != null && name != null) z.nachname = name
+  else z.name = name
+  return z
+}
+
+export function vorschlag(kopf: string[]): Zuordnung {
+  const finde = (woerter: string[]) => spalteFinden(kopf, woerter)
+  const { klasse: _, ...z }: NamenZuordnung & Zuordnung = namenSpalten(kopf)
   z.punkte = finde(['punkte', 'erreichte punkte', 'punktzahl', 'points', 'score', 'be'])
   z.note = finde(['note', 'grade', 'notenpunkte'])
   // „%“ wird beim Normalisieren entfernt – darum Original prüfen

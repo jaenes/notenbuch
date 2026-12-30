@@ -42,7 +42,7 @@ export function uebernehmen(b: ImportBewertung, quelle: string, lg: Lerngruppe, 
       typ: 'leistung', id: neueId(), geaendert: 0, lerngruppeId: lg.id, titel: b.titel, quelle, notiz: '', geplant: false,
     }),
     kategorieId: kategorie.id, datum: b.datum ?? vorhanden?.datum ?? heuteISO(), halbjahr: hj, art, maxPunkte,
-    gewicht: b.gewicht > 0 ? b.gewicht : 1,
+    gewicht: b.gewicht > 0 ? b.gewicht : vorhanden?.gewicht ?? 1,
   } as Leistung
   if (art === 'punkte' && !leistung.schluessel) {
     leistung.schluessel = lg.standardSchluessel ?? standardSchluessel(regeln)

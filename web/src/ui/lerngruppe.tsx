@@ -12,6 +12,7 @@ import { LeistungFormular } from './leistung'
 import { LerngruppeFormular, SchuelerHinzufuegen } from './formulare'
 import { OrgaTab } from './orga'
 import { DateiImport } from './importe'
+import { IdoceoImport } from './csvimport'
 import { PdfExport } from './pdfexport'
 import { KiBlatt } from './ki'
 import { NamenLeiste } from './namen'
@@ -64,10 +65,11 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
           [<><WerkzeugBild art="stift" />Leistung / Klassenarbeit</>, () => oeffnen(<LeistungFormular lg={lg} hj={hj} />)],
           ...(lg.skala === 'note1bis6' ? [[<><WerkzeugBild art="ziel" />HeLP-Plan Mathe BF1 (Könnensnachweise)</>, () => oeffnen(<LeistungFormular lg={lg} hj={hj} art="help" />)] as [ReactNode, () => void]] : []),
           [<><WerkzeugBild art="funken" />Noten mit KI eintragen</>, () => oeffnen(<KiBlatt lg={lg} />)],
-          [<><WerkzeugBild art="person" />Schüler hinzufügen</>, () => oeffnen(<SchuelerHinzufuegen lg={lg} />)],
+          [<><WerkzeugBild art="person" />Schüler hinzufügen / CSV-Liste …</>, () => oeffnen(<SchuelerHinzufuegen lg={lg} />)],
           ...(sj ? [[<><WerkzeugBild art="buecher" />Weiteres Fach in dieser Klasse</>, () => oeffnen(<LerngruppeFormular schuljahr={sj} klasseVon={lg} />)] as [ReactNode, () => void]] : []),
           ...(lg.prozessnoten ? [[<><WerkzeugBild art="laden" />Prozessnoten aus HeLP Desk (JSON) …</>, () => oeffnen(<DateiImport lg={lg} hj={hj} art="helpdesk" />)] as [ReactNode, () => void]] : []),
           [<><WerkzeugBild art="laden" />Ergebnisse aus Correcto / CSV …</>, () => oeffnen(<DateiImport lg={lg} hj={hj} art="csv" />)],
+          [<><WerkzeugBild art="laden" />Noten aus iDoceo (CSV) …</>, () => oeffnen(<IdoceoImport lg={lg} hj={hj} />)],
           [<><WerkzeugBild art="laden" />Als PDF exportieren …</>, () => oeffnen(<PdfExport lgId={lg.id} hj={hj} />)],
         ]} />
         </div>

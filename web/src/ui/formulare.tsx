@@ -9,6 +9,7 @@ import { skalaName, standardRegeln, type Notenskala } from '../kern/notenformat'
 import { ausVorlage, passendeVorlage } from '../kern/vorlagen'
 import { normalisiert } from '../kern/importe'
 import { bekannte, namenLesen, schuelerAnlegen, schuelerKopieren } from '../daten/klasse'
+import { SchuelerCSV } from './csvimport'
 import { geheZu } from '../App'
 
 export function SchuljahrFormular({ schuljahr }: { schuljahr?: Schuljahr }) {
@@ -229,12 +230,13 @@ export function LerngruppeFormular({ schuljahr, klasseVon }: { schuljahr: Schulj
       {!klasse && <Gruppe titel="Schüler (optional)" unter={NAMEN_HILFE + ' Liste einfach hineinkopieren.'}>
         <Zeile><textarea value={namen} onChange={(e) => setNamen(e.target.value)} rows={6} placeholder={'Anna Bauer\nCelik, Ben'} /></Zeile>
       </Gruppe>}
+      {!klasse && <SchuelerCSV text={namen} setze={setNamen} klasse={name} />}
     </Blatt>
   )
 }
 
 /** Zeigt, wer schon in einer anderen Klasse oder einem anderen Fach sitzt, und verknüpft ihn auf Wunsch. */
-function Verknuepfung({ alt, wert, setze }: { alt: (Schueler | undefined)[]; wert: boolean; setze: (b: boolean) => void }) {
+export function Verknuepfung({ alt, wert, setze }: { alt: (Schueler | undefined)[]; wert: boolean; setze: (b: boolean) => void }) {
   const q = useDaten()
   const da = alt.filter((s): s is Schueler => !!s)
   if (!da.length) return null
@@ -272,6 +274,7 @@ export function SchuelerHinzufuegen({ lg }: { lg: Lerngruppe }) {
       <Gruppe unter={NAMEN_HILFE + ' Fotos kannst du danach beim Schüler hinzufügen.'}>
         <Zeile><textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={'Anna Bauer\nCelik, Ben (HBF W 25b)'} /></Zeile>
       </Gruppe>
+      <SchuelerCSV text={text} setze={setText} klasse={lg.name} vorhanden={q.schueler(lg.id)} />
       <Verknuepfung alt={alt} wert={verknuepfen} setze={setVerknuepfen} />
       {andere.length > 0 && <Gruppe><Schalter label={`Auch in ${andere.map((x) => x.fach || x.name).join(', ')} eintragen`} wert={ueberall} setze={setUeberall} /></Gruppe>}
     </Blatt>

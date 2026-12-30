@@ -46,7 +46,7 @@ export function DateiImport({ lg, hj, art }: { lg: Lerngruppe; hj: 1 | 2; art: '
   )
 }
 
-function BerichtAnzeige({ b }: { b: ImportBericht }) {
+export function BerichtAnzeige({ b }: { b: ImportBericht }) {
   return (
     <Gruppe titel="Ergebnis">
       <div className="hinweis" style={{ color: 'var(--gruen)' }}>✅ {b.neueLeistungen} neu, {b.aktualisierteLeistungen} aktualisiert, {b.eintraege} Einträge übernommen</div>
@@ -57,9 +57,9 @@ function BerichtAnzeige({ b }: { b: ImportBericht }) {
   )
 }
 
-const NEU = '__neu__'
+export const NEU = '__neu__'
 
-function KategorieWahl({ lg, wert, setze, neuName, setzeNeuName }: { lg: Lerngruppe; wert: string; setze: (s: string) => void; neuName: string; setzeNeuName: (s: string) => void }) {
+export function KategorieWahl({ lg, wert, setze, neuName, setzeNeuName }: { lg: Lerngruppe; wert: string; setze: (s: string) => void; neuName: string; setzeNeuName: (s: string) => void }) {
   const q = useDaten()
   return (
     <>
@@ -74,7 +74,7 @@ function KategorieWahl({ lg, wert, setze, neuName, setzeNeuName }: { lg: Lerngru
   )
 }
 
-function zielKategorie(lg: Lerngruppe, id: string, neuName: string): Kategorie | undefined {
+export function zielKategorie(lg: Lerngruppe, id: string, neuName: string): Kategorie | undefined {
   const q = store.getSnapshot()
   if (id !== NEU) return q.kategorien(lg.id).find((k) => k.id === id)
   return store.anlegen<Kategorie>({ typ: 'kategorie', lerngruppeId: lg.id, name: neuName.trim() || 'Import', gewicht: 20, sortierung: q.kategorien(lg.id).length })
