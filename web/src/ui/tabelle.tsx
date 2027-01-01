@@ -13,12 +13,15 @@ import { SchuelerDetail } from './schueler'
 import { SchuelerHinzufuegen } from './formulare'
 import { helpStand, versucheText } from '../kern/help'
 import { StatusMarke } from './statusmarke'
+import { mitTeilnoten, teilSpalten, teilWert, type RasterDef, type TeilSpalte } from '../kern/raster'
+import { wirksam } from '../daten/rasterbewertung'
 import { geordnet, namePasst } from '../kern/namen'
 import { useOrdnung } from './namen'
 
 type HJ = 1 | 2
 type Spalte = (
   | { art: 'leistung'; l: Leistung }
+  | { art: 'teil'; l: Leistung; r: RasterDef; t: TeilSpalte; letzte: boolean }
   | { art: 'kategorie'; k: Kategorie }
   | { art: 'gesamt' }
   | { art: 'zeugnis' }
@@ -51,6 +54,21 @@ function useOffen(lgId: string, aktuell: HJ): [Set<HJ>, (h: HJ) => void] {
   return [offen, umschalten]
 }
 
+/** Welche Kursarbeiten in Sprache, Inhalt und Teilnoten aufgeklappt sind – auf diesem Gerät gemerkt */
+function useTeile(lgId: string): [Set<string>, (id: string) => void] {
+  const schluessel = `teileOffen.${lgId}`
+  const [offen, setOffen] = useState<Set<string>>(() => {
+    try { return new Set((localStorage.getItem(schluessel) ?? '').split(',').filter(Boolean)) } catch { return new Set() }
+  })
+  return [offen, (id) => {
+    const neu = new Set(offen)
+    if (!neu.delete(id)) neu.add(id)
+    setOffen(neu)
+    try { localStorage.setItem(schluessel, [...neu].join(',')) } catch { /* privat */ }
+  }]
+}
+const klappbar = (l: Leistung) => l.art === 'raster' && !!l.raster && mitTeilnoten(l.raster) && !l.geplant
+
 /** Letztes Niveau und Zahl der Versuche unter der Note */
 function HelpKurz({ e }: { e: Eintrag }) {
   const st = helpStand(e)
@@ -62,6 +80,7 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
   const q = useDaten()
   const { oeffnen } = useBlatt()
   const [offen, umschalten] = useOffen(lg.id, aktuell)
+  const [teile, teileUmschalten] = useTeile(lg.id)
   const regeln = q.regeln(lg)
   const ordnung = useOrdnung()
   // Schnitte und Notenspiegel gelten immer für alle, der Filter blendet nur Zeilen aus
@@ -72,13 +91,17 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
 
   const gruppen: { hj: HJ; spalten: Spalte[] }[] = ([1, 2] as HJ[]).map((hj) => {
     const sp: Spalte[] = []
+    const mitTeilen = (l: Leistung): Spalte[] => {
+      const t = klappbar(l) && teile.has(l.id) ? teilSpalten(l.raster!) : []
+      return [{ art: 'leistung', l, hj }, ...t.map((x, i): Spalte => ({ art: 'teil', l, r: l.raster!, t: x, letzte: i === t.length - 1, hj }))]
+    }
     if (offen.has(hj)) {
       for (const k of kats) {
         const ls = q.leistungen(lg.id, hj, k.id)
-        for (const l of ls) sp.push({ art: 'leistung', l, hj })
+        for (const l of ls) sp.push(...mitTeilen(l))
         if (ls.length) sp.push({ art: 'kategorie', k, hj })
       }
-      for (const l of q.leistungen(lg.id, hj, null)) sp.push({ art: 'leistung', l, hj })
+      for (const l of q.leistungen(lg.id, hj, null)) sp.push(...mitTeilen(l))
       if (!sp.length) sp.push({ art: 'leer', hj })
       sp.push({ art: 'gesamt', hj })
     }
@@ -100,8 +123,17 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
   const zuWenig = q.zuWenigNoten(lg, aktuell)
   const mindest = q.mindestNoten(lg)
 
+  const teil = (sp: Extract<Spalte, { art: 'teil' }>, s: Schueler): { wert?: number; offen: number } => {
+    const ein = q.eintrag(sp.l.id, s.id)
+    if (ein?.status !== 'gewertet') return { offen: 0 }
+    const w = wirksam(sp.l, s.id, ein)
+    return teilWert(sp.r, sp.t.kriterien, w.wahl, regeln.skala, w.punkte)
+  }
+  const teilKlasse = (sp: Extract<Spalte, { art: 'teil' }>) => kl(sp, 'teil-spalte' + (sp.t.bereich ? ' bereich' : '') + (sp.letzte ? ' letzte' : ''))
+
   /** Werte einer Schnitt-Spalte für alle Schüler */
   const spaltenwerte = (sp: Spalte): (number | undefined)[] => schueler.map((s) => {
+    if (sp.art === 'teil') return teil(sp, s).wert
     const r = e(sp.hj, s)
     if (sp.art === 'kategorie') return r.kategorien.find((k) => k.id === sp.k.id)?.schnitt
     if (sp.art === 'gesamt') return r.berechneterSchnitt
@@ -124,11 +156,20 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
               <button className="link t kopf-link" title={l.art === 'help' ? 'Plan öffnen' : 'Notenspiegel'} onClick={() => oeffnen(l.art === 'help' ? <LeistungDetail id={l.id} /> : <LeistungSpiegel id={l.id} />)}>{l.titel}</button>
               <span className="sehrklein">{kurzDatum(l.datum)}{l.art === 'punkte' ? ` · /${zahlText(l.maxPunkte)}` : ''}{l.art === 'help' ? (l.helpAbgeschlossen ? ' · 🔒' : ' · läuft') : ''}</span>
               <button className="gewicht-chip" title="Gewicht ändern" onClick={() => oeffnen(<GewichtBlatt id={l.id} />)}>×{zahlText(l.gewicht)}</button>
+              {klappbar(l) && <button className="teile-knopf" aria-expanded={teile.has(l.id)} title={teile.has(l.id) ? 'Teilnoten ausblenden' : 'Sprache, Inhalt und Teilnoten nebeneinander zeigen'} onClick={() => teileUmschalten(l.id)}>{teile.has(l.id) ? '◂ zu' : 'Teile ▸'}</button>}
               {!l.kategorieId && <span className="sehrklein" style={{ color: 'var(--rot)' }}>ohne Kategorie</span>}
             </div>
           </th>
         )
       }
+      case 'teil':
+        return (
+          <th key={`${sp.l.id}|${sp.t.id}`} className={teilKlasse(sp)}>
+            <button className="kopfzelle kopf-link" title={`${sp.t.titel}: Notenspiegel`} onClick={() => spiegel(sp, `${sp.l.titel}: ${sp.t.titel}`, `${zahlText(Math.round(sp.t.anteil * 10) / 10)} % der Note`)}>
+              <span className="t">{sp.t.titel}</span><span className="sehrklein">{zahlText(Math.round(sp.t.anteil * 10) / 10)} %</span>
+            </button>
+          </th>
+        )
       case 'kategorie':
         return (
           <th key={`${sp.hj}k${sp.k.id}`} className={kl(sp, 'schnitt-spalte')}>
@@ -187,6 +228,15 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
         )
         return <td key={l.id} className={kl(sp)}><button className="zelle" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>{inhalt}</button></td>
       }
+      case 'teil': {
+        const t = teil(sp, s)
+        // einzelne Teilnoten so, wie sie eingetragen sind; Mittelwerte mit Nachkommastellen
+        const genau = sp.t.kriterien.length === 1
+        return <td key={`${sp.l.id}|${sp.t.id}`} className={teilKlasse(sp)}><button className="zelle" aria-label={`${s.vorname} ${s.nachname}, ${sp.t.titel}`} onClick={() => oeffnen(<EintragBlatt leistungId={sp.l.id} schuelerId={s.id} />)}>
+          {t.wert == null ? <span className="n-leer">·</span> : <Note wert={t.wert} regeln={regeln} dezimal={!genau} />}
+          {t.wert != null && t.offen > 0 && <span className="sehrklein">{t.offen} offen</span>}
+        </button></td>
+      }
       case 'kategorie': {
         const k = r.kategorien.find((x) => x.id === sp.k.id)
         return <td key={`${sp.hj}k${sp.k.id}`} className={kl(sp, 'schnitt-spalte')}><button className="zelle" onClick={detail}><Note wert={k?.schnitt} regeln={regeln} dezimal markiert={k?.ueberschreibung != null} /></button></td>
@@ -202,7 +252,8 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
 
   const fuss = (sp: Spalte) => {
     const w = sp.art === 'leistung' ? q.klassenschnitt(sp.l, lg) : sp.art === 'leer' ? undefined : mittel(spaltenwerte(sp))
-    const key = sp.art === 'leistung' ? sp.l.id : sp.art === 'kategorie' ? `${sp.hj}k${sp.k.id}` : `${sp.hj}${sp.art}`
+    const key = sp.art === 'leistung' ? sp.l.id : sp.art === 'teil' ? `${sp.l.id}|${sp.t.id}` : sp.art === 'kategorie' ? `${sp.hj}k${sp.k.id}` : `${sp.hj}${sp.art}`
+    if (sp.art === 'teil') return <td key={key} className={teilKlasse(sp)} style={{ height: 40, fontSize: 13 }}><Note wert={w} regeln={regeln} dezimal /></td>
     const basis = sp.art !== 'leistung' && sp.art !== 'leer' ? 'schnitt-spalte' : ''
     return <td key={key} className={kl(sp, basis)} style={{ height: 40, fontSize: 13 }}><Note wert={w} regeln={regeln} dezimal /></td>
   }

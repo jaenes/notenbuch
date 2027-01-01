@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { IQB_SPRACHE, bandbreiteHinweise, kursarbeitRaster, teilnotenFehler } from '../src/kern/kursarbeit'
-import { anteile, rasterNote, stufeVon, teilnotenGesamt, vollstaendig, type RasterDef } from '../src/kern/raster'
+import { anteile, rasterNote, stufeVon, teilSpalten, teilWert, teilnotenGesamt, vollstaendig, type RasterDef } from '../src/kern/raster'
 
 const r = kursarbeitRaster('Englisch')
 const inhalt = (...p: (number | null)[]) => [...Array(6).fill(null), ...p]
@@ -53,5 +53,15 @@ describe('Kursarbeit Sprache + Inhalt', () => {
     expect(bandbreiteHinweise(r, [4, 4, 2, 1])).toHaveLength(0)
     expect(teilnotenFehler(r)).toBeUndefined()
     expect(teilnotenFehler({ ...r, kriterien: r.kriterien.map((k) => (k.frei ? { ...k, titel: 'A' } : k)) })).toMatch(/gleich/)
+  })
+  it('Spalten zum Vergleichen: Bereiche, IQB-Kategorien und Teilnoten', () => {
+    const sp = teilSpalten(r)
+    expect(sp.map((x) => `${x.titel} ${Math.round(x.anteil)}`)).toEqual(['Sprache 60', 'Lexik 20', 'Grammatik 20', 'Textgestaltung 20', 'Inhalt 40', 'Summary 13', 'Analysis 13', 'Comment 13'])
+    const w = stufen([0, 1, 2, 2, 1, 1], [9, null, 13])
+    const wert = (i: number) => teilWert(r, sp[i].kriterien, w, 'punkte15', inhalt(9, null, 13))
+    expect(wert(1)).toEqual({ wert: 12.5, offen: 0 })
+    expect(wert(4)).toEqual({ wert: 11, offen: 1 })
+    expect(wert(6)).toEqual({ wert: undefined, offen: 1 })
+    expect(teilSpalten({ ...r, kriterien: r.kriterien.map((k) => (k.titel === 'Summary' ? { ...k, gewicht: 0 } : k)) }).some((x) => x.titel === 'Summary')).toBe(false)
   })
 })

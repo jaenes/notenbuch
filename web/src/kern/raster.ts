@@ -119,9 +119,33 @@ export interface Teilergebnis { bereich: RasterBereich; /** ungerundet */ wert?:
 export function teilergebnisse(r: RasterDef, wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[] = []): Teilergebnis[] {
   return r.bereiche.map((bereich) => {
     const alle = r.kriterien.map((_, i) => i).filter((i) => r.kriterien[i].bereich === bereich.id && r.kriterien[i].gewicht > 0)
-    const da = alle.filter((i) => wahl[i] != null)
-    const g = da.reduce((s, i) => s + r.kriterien[i].gewicht, 0)
-    return { bereich, offen: alle.length - da.length, wert: g ? da.reduce((s, i) => s + kriteriumWert(r, i, wahl, skala, punkte) * r.kriterien[i].gewicht, 0) / g : undefined }
+    return { bereich, ...teilWert(r, alle, wahl, skala, punkte) }
+  })
+}
+
+/** Ungerundetes, gewichtetes Mittel der genannten Kriterien, soweit sie bewertet sind */
+export function teilWert(r: RasterDef, kriterien: number[], wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[] = []): { wert?: number; offen: number } {
+  const da = kriterien.filter((i) => wahl[i] != null)
+  const g = da.reduce((s, i) => s + r.kriterien[i].gewicht, 0)
+  return { offen: kriterien.length - da.length, wert: g ? da.reduce((s, i) => s + kriteriumWert(r, i, wahl, skala, punkte) * r.kriterien[i].gewicht, 0) / g : undefined }
+}
+
+export interface TeilSpalte { id: string; titel: string; /** Anteil an der Gesamtnote in Prozent */ anteil: number; kriterien: number[]; bereich: boolean }
+
+/** Spalten zum Vergleichen: je Bereich die Teilnote, dahinter die Teilnoten bzw. Kategorien („Lexik: …“ und „Lexik: …“ zusammen). Was nicht zählt, fehlt. */
+export function teilSpalten(r: RasterDef): TeilSpalte[] {
+  const a = anteile(r)
+  return r.bereiche.flatMap((b) => {
+    const alle = r.kriterien.map((_, i) => i).filter((i) => r.kriterien[i].bereich === b.id && r.kriterien[i].gewicht > 0)
+    if (!alle.length) return []
+    const gruppen = new Map<string, number[]>()
+    for (const i of alle) {
+      const k = r.kriterien[i]
+      const name = k.frei ? k.titel : k.titel.split(':')[0].trim()
+      gruppen.set(name, [...(gruppen.get(name) ?? []), i])
+    }
+    const spalte = (titel: string, kriterien: number[], bereich: boolean): TeilSpalte => ({ id: `${b.id}|${bereich ? '' : titel}`, titel, kriterien, bereich, anteil: kriterien.reduce((s, i) => s + a[i], 0) })
+    return [spalte(b.name, alle, true), ...[...gruppen].map(([t, k]) => spalte(t, k, false))]
   })
 }
 
