@@ -6,6 +6,7 @@ import { DesignWahl } from './design'
 import { StartWahl } from './start'
 import { setzeOrdnung, useOrdnung } from './namen'
 import { InstallierenZeile } from './installieren'
+import { HinweisZeile } from './ersterstart'
 import { VersionZeile } from './update'
 import { WerkzeugBild } from './symbol'
 
@@ -33,6 +34,7 @@ export function AppEinstellungen({ zurueck }: { zurueck: boolean }) {
           <Gruppe titel="App" unter="Design, Startspruch und Sortierung gelten nur für dieses Gerät.">
             <Zeile label="Konto und Synchronisation" onClick={() => geheZu({ seite: 'sync' })}><span className="klein">{v.email && v.entsperrt ? 'angemeldet' : 'nur auf diesem Gerät'} ›</span></Zeile>
             <InstallierenZeile />
+            <HinweisZeile />
           </Gruppe>
           <VersionZeile />
         </div>

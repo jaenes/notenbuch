@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { waehleSpruch, type SpruchArt } from '../kern/sprueche'
 import { DesignZier } from './design'
+import { ErsterHinweis } from './ersterstart'
 import { Gruppe, Zeile } from './basis'
 
 const ART = 'startspruch'
 const ZULETZT = 'startspruch.zuletzt'
 const GEZEIGT = 'startspruch.gezeigt'
-const DAUER = 4200
+const DAUER = 6000
 
 const lies = (s: Storage, k: string) => { try { return s.getItem(k) } catch { return null } }
 const schreib = (s: Storage, k: string, v: string) => { try { s.setItem(k, v) } catch { /* privat */ } }
@@ -30,7 +31,7 @@ if (!lies(sessionStorage, GEZEIGT)) {
 
 export function Startanimation() {
   const [spruch, setSpruch] = useState(beimStart)
-  return spruch ? <Vorhang spruch={spruch} fertig={() => { beimStart = undefined; setSpruch(undefined) }} /> : null
+  return spruch ? <Vorhang spruch={spruch} fertig={() => { beimStart = undefined; setSpruch(undefined) }} /> : <ErsterHinweis />
 }
 
 function Vorhang({ spruch, fertig }: { spruch: string; fertig: () => void }) {
