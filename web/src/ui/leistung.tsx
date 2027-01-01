@@ -12,9 +12,11 @@ import { RasterAnsicht, RasterBlatt } from './raster'
 import { GewichteFelder, GewichtungZeile, gewichtungText } from './rastergewichtung'
 import { RasterExport } from './pdfexport'
 import { HelpPlan } from './help'
+import { KursarbeitAufbau } from './kursarbeit'
+import { IQB_NAME, kursarbeitRaster, teilnotenFehler } from '../kern/kursarbeit'
 import { TeamListe } from './teams'
-import { rasterListe, wirksam } from '../daten/rasterbewertung'
-import { gewichtungGueltig, offeneKriterien, type RasterDef } from '../kern/raster'
+import { gewichtungAnwenden, rasterListe, wirksam } from '../daten/rasterbewertung'
+import { gewichtungGueltig, mitTeilnoten, offeneKriterien, type RasterDef } from '../kern/raster'
 import { StatusMarke } from './statusmarke'
 import { statusKurz, zaehlt, type Eintragsstatus } from '../kern/rechner'
 import { SpiegelTabelle } from './notenspiegel'
@@ -83,7 +85,7 @@ export function LeistungDetail({ id }: { id: string }) {
       )}
       {l.art === 'raster' && l.raster && <Gruppe>{rasterListe(l).map((r, nr, alle) => <GewichtungZeile key={nr} leistungId={l.id} r={r} nr={nr} mitName={alle.length > 1} />)}
         <Zeile><button className="link" onClick={() => oeffnen(<RasterExport leistungId={l.id} />)}>Ausgefüllte Raster als PDF …</button></Zeile></Gruppe>}
-      {l.art === 'raster' && l.raster && <TeamListe l={l} lg={lg} />}
+      {l.art === 'raster' && l.raster && !mitTeilnoten(l.raster) && <TeamListe l={l} lg={lg} />}
       {l.art !== 'help' && <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : l.art === 'raster' ? 'Bewerten' : 'Noten erfassen'}
         unter={l.art === 'raster' ? 'Schüler antippen und die Stufen je Kriterium anklicken. Fehlen (entschuldigt, NF6/NF00, NF) stellst du dort oben ein.' : l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'
           : 'Eingabe wie „2+“, „2-“, „2,3“, „1-2“ bzw. Notenpunkte. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'}>
@@ -175,7 +177,7 @@ function ErfassungsZeile({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schuele
 
 // ---------- Leistung anlegen / bearbeiten ----------
 
-export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art: artStart }: { lg: Lerngruppe; hj: 1 | 2; leistung?: Leistung; geplant?: boolean; art?: Leistungsart }) {
+export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art: artStart, kursarbeit }: { lg: Lerngruppe; hj: 1 | 2; leistung?: Leistung; geplant?: boolean; art?: Leistungsart; kursarbeit?: boolean }) {
   const q = useDaten()
   const { schliessen, oeffnen } = useBlatt()
   const regeln = q.regeln(lg)
@@ -192,18 +194,27 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art:
   const [schluessel, setSchluessel] = useState<Notenschluessel>(leistung?.schluessel ?? lg.standardSchluessel ?? standardSchluessel(regeln))
   const [rundung, setRundung] = useState<Rundung>(leistung ? q.rundung(leistung, lg) : lg.standardRundung ?? 'exakt')
   const [alsStandard, setAlsStandard] = useState(false)
-  const [raster, setRaster] = useState<RasterDef | undefined>(leistung?.raster)
+  const [raster, setRaster] = useState<RasterDef | undefined>(() => {
+    if (!kursarbeit) return leistung?.raster
+    // gleicher Aufbau wie bei der letzten Kursarbeit dieser Gruppe, sonst 60 : 40 mit drei Teilnoten
+    const letzte = q.leistungen(lg.id).filter((l) => l.raster && mitTeilnoten(l.raster)).sort((a, b) => a.datum.localeCompare(b.datum)).pop()
+    return letzte?.raster ?? kursarbeitRaster(lg.fach, q.rastervorlagen().find((v) => v.name === IQB_NAME))
+  })
+  const teilnoten = !!raster && mitTeilnoten(raster)
   const rasterGesperrt = !!leistung?.raster && q.eintraegeVon(leistung.id).some((e) => e.rasterWahl?.some((w) => w != null))
   const rasterListe = q.rastervorlagen()
   const [schluesselOffen, setSchluesselOffen] = useState(false)
-  const gueltig = titel.trim() && kategorieId && gewicht != null && gewicht >= 0 && (art === 'note' || art === 'help' || (art === 'raster' ? !!raster && gewichtungGueltig(raster) : (maxPunkte ?? 0) > 0))
+  const gueltig = titel.trim() && kategorieId && gewicht != null && gewicht >= 0 && (art === 'note' || art === 'help' || (art === 'raster' ? !!raster && gewichtungGueltig(raster) && !(teilnoten && teilnotenFehler(raster)) : (maxPunkte ?? 0) > 0))
 
   const sichern = () => {
     const daten = {
       titel: titel.trim(), datum, halbjahr, kategorieId, art, maxPunkte: art === 'punkte' ? maxPunkte ?? 0 : 0,
       gewicht: gewicht ?? 1, geplant, notiz, schluessel: art === 'punkte' ? schluessel : undefined, rundung: art === 'punkte' ? rundung : undefined, raster: art === 'raster' ? raster : undefined,
     }
-    if (leistung) store.aendern(leistung, daten)
+    // Aufbau geändert, obwohl schon bewertet: Noten mit dem neuen Aufbau neu berechnen
+    const neuRechnen = rasterGesperrt && teilnoten && raster && JSON.stringify(raster) !== JSON.stringify(leistung?.raster)
+    if (leistung && neuRechnen) { store.aendern(leistung, { ...daten, raster: leistung.raster }); gewichtungAnwenden(leistung.id, 0, raster) }
+    else if (leistung) store.aendern(leistung, daten)
     else store.anlegen<Leistung>({ typ: 'leistung', lerngruppeId: lg.id, quelle: '', ...daten })
     if (art === 'punkte' && alsStandard) store.aendern(lg, { standardSchluessel: schluessel.map(({ abPunkte: _, ...x }) => x), standardRundung: rundung })
     schliessen()
@@ -211,10 +222,10 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art:
 
   const bestehen = sortiert(schluessel).filter((s) => (regeln.skala === 'note1bis6' ? s.wert < 4.5 : s.wert >= 5)).pop()
   return (
-    <Blatt titel={leistung ? 'Leistung bearbeiten' : art === 'help' ? 'Neuer HeLP-Plan' : 'Neue Leistung'} links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
+    <Blatt titel={leistung ? 'Leistung bearbeiten' : art === 'help' ? 'Neuer HeLP-Plan' : teilnoten ? 'Neue Kursarbeit' : 'Neue Leistung'} links={<button className="knopf flach" onClick={schliessen}>Abbrechen</button>}
       rechts={<button className="knopf flach" disabled={!gueltig} onClick={sichern}>Sichern</button>}>
       <Gruppe>
-        <Zeile><input className="links" autoFocus={!leistung} value={titel} onChange={(e) => setTitel(e.target.value)} placeholder={art === 'help' ? 'Thema des Plans, z. B. Brüche' : 'Titel, z. B. 1. Klassenarbeit'} /></Zeile>
+        <Zeile><input className="links" autoFocus={!leistung} value={titel} onChange={(e) => setTitel(e.target.value)} placeholder={art === 'help' ? 'Thema des Plans, z. B. Brüche' : teilnoten ? 'Titel, z. B. 1. Kursarbeit' : 'Titel, z. B. 1. Klassenarbeit'} /></Zeile>
         <Zeile label="Datum"><input type="date" value={datum} onChange={(e) => setDatum(e.target.value)} /></Zeile>
         <Zeile label="Halbjahr"><Segment werte={[[1, '1. HJ'], [2, '2. HJ']]} wert={halbjahr} setze={setHalbjahr} /></Zeile>
         <Zeile label="Kategorie">
@@ -224,10 +235,10 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art:
         </Zeile>
         <Schalter label="Noch nicht geschrieben (geplant)" wert={geplant} setze={setGeplant} />
       </Gruppe>
-      <Gruppe unter={art === 'help' ? 'Könnensnachweise auf Niveau A (4), B (3) oder C (2), Zusätze wie Heft oder Übungsplattform verbessern schrittweise (4 → 4+ → 3- → 3), höchstens um eine Notenstufe. Die App zählt die Versuche.' : art === 'raster' ? 'Du klickst je Schüler die Stufen der Kriterien an, die Note ergibt sich aus dem gewichteten Raster.' : art === 'punkte' ? 'Du trägst je Schüler die erreichten Punkte ein, die Note ergibt sich aus dem Notenschlüssel.'
+      <Gruppe unter={art === 'help' ? 'Könnensnachweise auf Niveau A (4), B (3) oder C (2), Zusätze wie Heft oder Übungsplattform verbessern schrittweise (4 → 4+ → 3- → 3), höchstens um eine Notenstufe. Die App zählt die Versuche.' : teilnoten && art === 'raster' ? 'Sprache klickst du im IQB-Raster an, die Teilnoten für den Inhalt trägst du direkt ein. Daraus ergibt sich die Note.' : art === 'raster' ? 'Du klickst je Schüler die Stufen der Kriterien an, die Note ergibt sich aus dem gewichteten Raster.' : art === 'punkte' ? 'Du trägst je Schüler die erreichten Punkte ein, die Note ergibt sich aus dem Notenschlüssel.'
         : 'Gewicht 2 zählt doppelt so viel wie Gewicht 1 in derselben Kategorie; 0,5 halb so viel. Beliebige Werte möglich.'}>
-        <div style={{ padding: 10 }}><Segment breit werte={[['note', 'Note'], ['punkte', 'Punkte'], ['raster', 'Raster'], ...(regeln.skala === 'note1bis6' || art === 'help' ? [['help', 'HeLP-Plan'] as [Leistungsart, string]] : [])]} wert={art} setze={setArt} /></div>
-        {art === 'raster' && (
+        {!teilnoten && <div style={{ padding: 10 }}><Segment breit werte={[['note', 'Note'], ['punkte', 'Punkte'], ['raster', 'Raster'], ...(regeln.skala === 'note1bis6' || art === 'help' ? [['help', 'HeLP-Plan'] as [Leistungsart, string]] : [])]} wert={art} setze={setArt} /></div>}
+        {art === 'raster' && !teilnoten && (
           <Zeile label="Bewertungsraster">
             <select value={raster ? rasterListe.find((v) => v.name === raster.name)?.id ?? '_' : ''} disabled={rasterGesperrt}
               onChange={(e) => { const v = rasterListe.find((x) => x.id === e.target.value); if (v) { setRaster({ name: v.name, quelle: v.quelle, methodeId: v.methodeId, bereiche: v.bereiche, kriterien: v.kriterien }); if (!titel.trim()) setTitel(v.name.replace(/^\p{Extended_Pictographic}\s*/u, '')) } }}>
@@ -237,12 +248,13 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art:
             </select>
           </Zeile>
         )}
-        {art === 'raster' && rasterGesperrt && <div className="zeile"><span className="sehrklein">Es gibt schon Bewertungen – das Raster lässt sich nicht mehr wechseln.</span></div>}
-        {art === 'raster' && !rasterListe.length && <div className="zeile"><button className="link" onClick={() => oeffnen(<RasterBlatt />)}>Raster anlegen oder aus der Methodenbox laden …</button></div>}
+        {art === 'raster' && !teilnoten && rasterGesperrt && <div className="zeile"><span className="sehrklein">Es gibt schon Bewertungen – das Raster lässt sich nicht mehr wechseln.</span></div>}
+        {art === 'raster' && !teilnoten && !rasterListe.length && <div className="zeile"><button className="link" onClick={() => oeffnen(<RasterBlatt />)}>Raster anlegen oder aus der Methodenbox laden …</button></div>}
         {art === 'punkte' && <Zeile label="Gesamtpunkte"><ZahlFeld wert={maxPunkte} setze={setMaxPunkte} platzhalter="z. B. 48" /></Zeile>}
         <Zeile label="Gewicht in der Kategorie"><ZahlFeld wert={gewicht} setze={setGewicht} platzhalter="1" /></Zeile>
       </Gruppe>
-      {art === 'raster' && raster && !leistung?.raster && (
+      {teilnoten && <KursarbeitAufbau r={raster} setze={setRaster} fach={lg.fach} mss={regeln.skala === 'punkte15'} fest={rasterGesperrt} />}
+      {art === 'raster' && raster && !leistung?.raster && !teilnoten && (
         <details className="raster-info"><summary>Gewichtung anpassen<div className="sehrklein">{gewichtungText(raster)}</div></summary><GewichteFelder r={raster} setze={setRaster} /></details>
       )}
       {art === 'punkte' && (

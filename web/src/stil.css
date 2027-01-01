@@ -755,3 +755,9 @@ body:has(.app.schmal .lg-kopf) { background: color-mix(in srgb, var(--kopf-fach,
 .untis-hilfe summary { cursor: pointer; color: var(--akzent); }
 .untis-hilfe ol { margin: 8px 0; padding-left: 22px; }
 .untis-hilfe p { margin: 0; }
+
+/* Kursarbeit: Sprache und Inhalt */
+.zeile.ka-teil input.feld { flex: 1; min-width: 0; text-align: left; }
+.ka-vorschlaege { flex-wrap: wrap; gap: 8px; }
+.ka-hinweis { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--orange) 14%, var(--flaeche)); font-size: 14px; }
+table.raster td { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }

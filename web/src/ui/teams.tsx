@@ -8,7 +8,7 @@ import { RasterBewertung, RasterErgebnis, RasterTabelle } from './raster'
 import { RasterExport } from './pdfexport'
 import { hatRaster } from '../daten/notenblatt'
 import { GewichtungZeile, RasterGewichtungBlatt } from './rastergewichtung'
-import { anteile, ebeneVon, offeneKriterien, rasterNote, type RasterTeam } from '../kern/raster'
+import { anteile, ebeneVon, mitTeilnoten, offeneKriterien, rasterNote, type RasterTeam } from '../kern/raster'
 import { dezimal } from '../kern/notenformat'
 import { neuesTeam, rasterHinzufuegen, rasterListe, schuelerRasterSetzen, teamLoeschen, teamSpeichern, teamVon, wirksam } from '../daten/rasterbewertung'
 
@@ -43,28 +43,29 @@ export function RasterEintrag({ l, lg, s, nachtermin, fertig }: { l: Leistung; l
   const e = q.eintrag(l.id, s.id)
   const w = wirksam(l, s.id, e)
   const extra = nachtermin ? { status: 'gewertet' as const, nachtermin: true } : {}
+  const teilnoten = mitTeilnoten(w.r)
   const hatEinzeln = w.r.kriterien.some((k) => ebeneVon(k) === 'einzeln')
   return (
     <>
       <Gruppe titel={nachtermin ? 'Bewertung aus dem Nachtermin' : 'Raster'}
         unter={w.team ? `Im ${w.team.name} mit ${w.team.mitglieder.filter((m) => m !== s.id).map((m) => q.get<Schueler>(m)?.vorname).join(', ') || 'niemandem'}: Teamkriterien kommen vom Team (blass). ${hatEinzeln ? 'Einzelkriterien bewertest du hier. ' : ''}Ein Klick auf eine andere Stufe bewertet diesen Schüler abweichend.` : undefined}>
-        <Zeile label="Raster">
+        {!teilnoten && <Zeile label="Raster">
           <RasterWahlFeld l={l} nr={w.nr} gesperrt={!!w.team} setze={(nr) => {
             if (nr === w.nr) return
             if (e?.rasterWahl?.some((x) => x != null) && !bestaetigen('Anderes Raster wählen? Die bisherige Auswahl dieses Schülers wird verworfen.')) return
             schuelerRasterSetzen(store.getSnapshot().get<Leistung>(l.id)!, lg, s.id, { rasterNr: nr, wahl: [], punkte: [] })
           }} />
-        </Zeile>
+        </Zeile>}
         <GewichtungZeile leistungId={l.id} r={w.r} nr={w.nr} />
         {hatRaster(q, l, s) && <Zeile label="Ausgefülltes Raster"><button className="link" onClick={() => oeffnen(<RasterExport leistungId={l.id} schuelerId={s.id} />)}>Als PDF ›</button></Zeile>}
-        <Zeile label="Team">
+        {!teilnoten && <Zeile label="Team">
           {w.team
             ? <button className="link" onClick={() => oeffnen(<TeamBlatt leistungId={l.id} teamId={w.team!.id} />)}>👥 {w.team.name} ›</button>
             : <button className="link" onClick={() => { const t = { ...neuesTeam(l, w.nr), mitglieder: [s.id] }; teamSpeichern(l, lg, t); oeffnen(<TeamBlatt leistungId={l.id} teamId={t.id} />) }}>＋ Team bilden</button>}
-        </Zeile>
+        </Zeile>}
       </Gruppe>
-      <RasterBewertung r={w.r} wahl={e?.rasterWahl ?? []} punkte={e?.rasterPunkte ?? []} skala={regeln.skala} anzeige={w}
-        setze={(wahl, punkte) => { schuelerRasterSetzen(l, lg, s.id, { wahl, punkte: regeln.skala === 'punkte15' ? punkte : [] }, extra); fertig() }} />
+      <RasterBewertung r={w.r} wahl={e?.rasterWahl ?? []} punkte={e?.rasterPunkte ?? []} skala={regeln.skala} regeln={regeln} anzeige={w}
+        setze={(wahl, punkte) => { schuelerRasterSetzen(l, lg, s.id, { wahl, punkte: regeln.skala === 'punkte15' ? punkte : teilnoten ? punkte.map((p, i) => (w.r.kriterien[i]?.frei ? p : null)) : [] }, extra); fertig() }} />
       <div className="raster-fuss">{w.team ? 'Einzelkriterien für diese Person anklicken. Teamwerte sind blass hinterlegt – ein Klick auf eine andere Stufe bewertet sie für diese Person abweichend.' : 'Pro Zeile die zutreffende Stufe anklicken. Erneuter Klick nimmt die Wahl zurück.'}</div>
     </>
   )

@@ -63,6 +63,7 @@ export function LerngruppeSeite({ id, zurueck }: { id: string; zurueck: boolean 
         </div>}
         <Menue knopf={<span aria-label="Hinzufügen">＋</span>} eintraege={[
           [<><WerkzeugBild art="stift" />Leistung / Klassenarbeit</>, () => oeffnen(<LeistungFormular lg={lg} hj={hj} />)],
+          ...(/engl|franz|fran[cç]ais|^(e|en|f|fr|frz)( |$)/i.test(lg.fach) ? [[<><WerkzeugBild art="tabelle" />Kursarbeit Sprache + Inhalt (IQB)</>, () => oeffnen(<LeistungFormular lg={lg} hj={hj} art="raster" kursarbeit />)] as [ReactNode, () => void]] : []),
           ...(lg.skala === 'note1bis6' ? [[<><WerkzeugBild art="ziel" />HeLP-Plan Mathe BF1 (Könnensnachweise)</>, () => oeffnen(<LeistungFormular lg={lg} hj={hj} art="help" />)] as [ReactNode, () => void]] : []),
           [<><WerkzeugBild art="funken" />Noten mit KI eintragen</>, () => oeffnen(<KiBlatt lg={lg} />)],
           [<><WerkzeugBild art="person" />Schüler hinzufügen / CSV-Liste …</>, () => oeffnen(<SchuelerHinzufuegen lg={lg} />)],

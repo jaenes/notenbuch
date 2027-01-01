@@ -2,8 +2,10 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { store, useDaten } from '../daten/store'
 import type { Rastervorlage } from '../daten/modell'
 import { Blatt, Gruppe, ZahlFeld, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
-import { zahlText, dezimal, type Notenskala } from '../kern/notenformat'
-import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, ebeneVon, type Ebene, STUFEN, STUFEN_FARBE, STUFEN_TEXT, anteile, leeresRaster, offeneKriterien, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
+import { zahlText, dezimal, type Notenskala, type Rechenregeln } from '../kern/notenformat'
+import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, ebeneVon, type Ebene, STUFEN, STUFEN_FARBE, STUFEN_TEXT, anteile, leeresRaster, mitTeilnoten, offeneKriterien, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
+import { IQB_SPRACHE, IQB_NAME, IQB_URL } from '../kern/kursarbeit'
+import { BandbreiteHinweis, TeilnotenFelder, teilnotenZeilen } from './kursarbeit'
 import { METHODENBOX_URL, methodenboxRasterUebernehmen } from '../daten/methodenbox'
 
 const ohneBasis = (v: Rastervorlage): RasterDef => ({ name: v.name, quelle: v.quelle, methodeId: v.methodeId, bereiche: v.bereiche, kriterien: v.kriterien })
@@ -39,6 +41,11 @@ export function RasterBlatt() {
         <div className="zeile"><button className="link" onClick={() => oeffnen(<RasterEditor neu />)}>＋ Neues Raster</button></div>
         <div className="zeile"><button className="link" onClick={() => oeffnen(<RasterImportBlatt />)}>⤓ Aus JSON importieren (z. B. mit KI erstellt) …</button></div>
       </Gruppe>
+      {!alle.some((v) => v.name === IQB_NAME) && <Gruppe titel="Englisch und Französisch" unter={<>Kriterien nach den <a href={IQB_URL} target="_blank" rel="noreferrer">Hinweisen des IQB</a>, Stufen in kurzen eigenen Worten. Gesicherte Änderungen gelten auch für neue Kursarbeiten.</>}>
+        <div className="zeile klickbar" onClick={() => oeffnen(<RasterEditor kopieVon={IQB_SPRACHE} />)}>
+          <div className="label"><strong>{IQB_NAME}</strong><div className="sehrklein">Lexik, Grammatik, Textgestaltung · zum Ansehen, Anpassen und Übernehmen</div></div><span className="klein">›</span>
+        </div>
+      </Gruppe>}
       <Gruppe titel="Aus der Methodenbox" unter={<>Lädt die veröffentlichten Raster der <a href={METHODENBOX_URL} target="_blank" rel="noreferrer">HeLP-Methodenbox</a>. In der Methodenbox angepasste Raster und fertige Bewertungen schickst du dort mit „Ins Notenbuch übernehmen“.</>}>
         {mb.map(zeile)}
         <div className="zeile"><button className="link" disabled={laedt} onClick={laden}>{laedt ? 'Lädt …' : mb.length ? '↻ Aus der Methodenbox aktualisieren' : '⤓ Raster aus der Methodenbox laden'}</button></div>
@@ -167,7 +174,9 @@ export function RasterTabelle({ r, wahl = [], punkte = [], skala, setze, anzeige
   const a = anteile(r)
   const w = anzeige?.wahl ?? wahl
   const pk = anzeige?.punkte ?? punkte
-  const bereiche = r.bereiche.filter((b) => r.kriterien.some((k) => k.bereich === b.id))
+  const teilnoten = mitTeilnoten(r)
+  // Teilnoten haben keine Stufen: Beim Bewerten stehen sie in eigenen Feldern unter der Tabelle
+  const bereiche = r.bereiche.filter((b) => r.kriterien.some((k) => k.bereich === b.id && !(setze && k.frei)))
   const klick = (i: number, j: number) => {
     if (!setze) return
     const ww = [...wahl]; const p = [...punkte]
@@ -189,13 +198,14 @@ export function RasterTabelle({ r, wahl = [], punkte = [], skala, setze, anzeige
             <Fragment key={b.id}>
               <tr className="bereich"><td colSpan={7}>{b.name} <span className="gewicht">({zahlText(b.prozent)} %)</span></td></tr>
               {r.kriterien.map((k, i) => {
-                if (k.bereich !== b.id) return null
+                if (k.bereich !== b.id || (setze && k.frei)) return null
+                if (k.frei) return <tr key={k.id}><td className="krit">{k.titel}<small>{a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht'}</small></td><td colSpan={6} className="leer-stufe">Teilnote, wird direkt eingetragen</td></tr>
                 const art = anzeige?.art[i]
                 const gesperrt = !!nur && ebeneVon(k) !== nur
                 return (
                   <tr key={k.id} className={gesperrt ? 'gesperrt' : ''}>
                     <td className="krit">{k.titel}<small>{a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht'}</small>
-                      <span className={`ebene-tag ${ebeneVon(k)}`}>{ebeneVon(k) === 'gruppe' ? 'Team' : 'Einzeln'}</span>
+                      {!teilnoten && <span className={`ebene-tag ${ebeneVon(k)}`}>{ebeneVon(k) === 'gruppe' ? 'Team' : 'Einzeln'}</span>}
                       {art === 'abweichend' && <span className="abw">für diese Person abweichend {setze && <button type="button" onClick={() => { const ww = [...wahl]; ww[i] = null; setze(ww, punkte) }}>↺ Teamwert</button>}</span>}
                     </td>
                     {STUFEN.map((st, j) => {
@@ -242,8 +252,8 @@ export function RasterErgebnis({ titel, note, skala, zeilen, zuruecksetzen }: {
 }
 
 /** Kompatibel zur bisherigen Schnittstelle: Tabelle + Ergebnis */
-export function RasterBewertung(props: Parameters<typeof RasterTabelle>[0] & { ergebnis?: boolean }) {
-  const { r, skala, anzeige, ergebnis = true } = props
+export function RasterBewertung(props: Parameters<typeof RasterTabelle>[0] & { ergebnis?: boolean; regeln?: Rechenregeln }) {
+  const { r, skala, anzeige, ergebnis = true, regeln, setze } = props
   const w = anzeige?.wahl ?? props.wahl ?? []
   const n = rasterNote(r, w, skala, anzeige?.punkte ?? props.punkte)
   const offen = offeneKriterien(r, w)
@@ -251,9 +261,12 @@ export function RasterBewertung(props: Parameters<typeof RasterTabelle>[0] & { e
     <>
       {ergebnis && <RasterErgebnis titel={skala === 'punkte15' ? 'Punkte' : 'Note'} note={n} skala={skala}
         zeilen={[offen ? `Noch ${offen} ${offen > 1 ? 'Kriterien' : 'Kriterium'} offen – werden herausgerechnet` : 'Alle Kriterien bewertet',
+          ...(mitTeilnoten(r) ? teilnotenZeilen(r, w, anzeige?.punkte ?? props.punkte ?? [], skala) : []),
           `Gewichteter Durchschnitt${skala === 'punkte15' ? '. In der gewählten Zelle die genaue Punktzahl antippen.' : '.'}`]}
         zuruecksetzen={props.setze && props.wahl?.some((x) => x != null) ? () => props.setze!([], []) : undefined} />}
       <RasterTabelle {...props} />
+      <BandbreiteHinweis r={r} wahl={w} />
+      {setze && regeln && mitTeilnoten(r) && <TeilnotenFelder r={r} wahl={props.wahl ?? []} punkte={props.punkte ?? []} regeln={regeln} setze={setze} />}
     </>
   )
 }

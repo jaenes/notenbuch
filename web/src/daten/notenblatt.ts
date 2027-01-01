@@ -3,12 +3,12 @@
 import type { Abfragen } from './abfragen'
 import type { Eintrag, Leistung, Lerngruppe, Schueler, Schuljahr } from './modell'
 import { wirksam } from './rasterbewertung'
-import { anzeige, dezimal, zahlText } from '../kern/notenformat'
+import { anzeige, dezimal, zahlText, type Rechenregeln } from '../kern/notenformat'
 import { heuteISO } from '../kern/notenschluss'
 import { statusKurz, zaehlt } from '../kern/rechner'
 import { notenspiegel } from '../kern/notenspiegel'
 import { zusaetzeVon, type HelpErgebnis } from '../kern/help'
-import { STUFEN, anteile, offeneKriterien, punkteMitte, rasterNote, type RasterDef } from '../kern/raster'
+import { STUFEN, anteile, mitTeilnoten, teilnotenGesamt, offeneKriterien, punkteMitte, rasterNote, type RasterDef } from '../kern/raster'
 
 /** Emojis und andere Zeichen entfernen, die die PDF-Schrift nicht hat */
 export const druckbar = (t: string) => t.normalize('NFC')
@@ -46,8 +46,10 @@ function druckNote(q: Abfragen, l: Leistung, lg: Lerngruppe, e?: Eintrag): Druck
 
 const schnittNote = (w?: number): DruckNote => (w == null ? { text: '–' } : { text: dezimal(w), wert: w })
 
+const freiText = (n: number, regeln: Rechenregeln) => (regeln.skala === 'punkte15' ? `${zahlText(n)} Punkte` : `Note ${anzeige(n, regeln)}`)
+
 /** Begründung, Rasterstufen, Könnensnachweise: alles, was die Note erklärt */
-function details(l: Leistung, s: Schueler, e?: Eintrag): string[] {
+function details(l: Leistung, s: Schueler, regeln: Rechenregeln, e?: Eintrag): string[] {
   if (!e) return []
   const z: string[] = []
   if (e.status === 'fehlt') z.push('entschuldigt gefehlt, Nachtermin offen')
@@ -60,7 +62,7 @@ function details(l: Leistung, s: Schueler, e?: Eintrag): string[] {
   }
   if (l.art === 'raster' && l.raster && e.status === 'gewertet') {
     const w = wirksam(l, s.id, e)
-    const stufen = w.r.kriterien.flatMap((k, i) => (w.wahl[i] == null ? [] : [`${k.titel}: ${STUFEN[w.wahl[i]!].name}`]))
+    const stufen = w.r.kriterien.flatMap((k, i) => (w.wahl[i] == null ? [] : [`${k.titel}: ${k.frei && w.punkte[i] != null ? freiText(w.punkte[i]!, regeln) : STUFEN[w.wahl[i]!].name}`]))
     if (stufen.length) z.push(stufen.join(' · '))
   }
   if (e.kommentar.trim()) z.push(e.kommentar)
@@ -89,7 +91,7 @@ export function notenblatt(q: Abfragen, lg: Lerngruppe, s: Schueler, hj: 1 | 2, 
         return {
           datum: langDatum(l.datum), titel: druckbar(l.titel), gewicht: l.gewicht !== 1 ? `zählt ×${zahlText(l.gewicht)}` : '',
           ergebnis: l.art === 'punkte' && e?.status === 'gewertet' && e.punkte != null ? `${zahlText(e.punkte)} von ${zahlText(l.maxPunkte)} P.` : '',
-          note: druckNote(q, l, lg, e), details: o.begruendungen ? details(l, s, e) : [],
+          note: druckNote(q, l, lg, e), details: o.begruendungen ? details(l, s, regeln, e) : [],
         }
       }),
     })).filter((k) => k.zeilen.length || k.schnitt.wert != null),
@@ -164,6 +166,9 @@ export function rasterblatt(q: Abfragen, lg: Lerngruppe, l: Leistung, s: Schuele
   const hinweise: string[] = []
   if (offen) hinweise.push(`${offen} ${offen === 1 ? 'Kriterium ist' : 'Kriterien sind'} nicht bewertet und ${offen === 1 ? 'zählt' : 'zählen'} nicht mit.`)
   if (o.note && berechnet != null && wert != null && Math.abs(berechnet - wert) > 0.005) hinweise.push(`Aus den Stufen berechnet: ${anzeige(berechnet, regeln)}. Die Note wurde abweichend davon festgelegt.`)
+  const gesamt = mitTeilnoten(r) ? teilnotenGesamt(r, w.wahl, lg.skala, w.punkte) : undefined
+  const teile = gesamt?.teile
+  if (o.note && gesamt?.gekappt) hinweise.push('0 Punkte in Sprache oder Inhalt: insgesamt höchstens 3 Punkte.')
   if (e?.nachtermin) hinweise.push('Note aus dem Nachtermin.')
   return {
     name: druckbar(`${s.vorname} ${s.nachname}`), leistung: druckbar(l.titel),
@@ -172,12 +177,12 @@ export function rasterblatt(q: Abfragen, lg: Lerngruppe, l: Leistung, s: Schuele
     note: o.note ? { ...druckNote(q, l, lg, e) } : undefined,
     hinweise, kommentar: o.kommentar ? druckbar(e?.kommentar ?? '') : '',
     stufen: STUFEN.map((st) => ({ name: st.name, wert: !mss ? `Note ${st.nr}` : st.punkte[0] ? `${st.punkte[0]}–${st.punkte[1]} Punkte` : '0 Punkte' })),
-    bereiche: r.bereiche.map((b) => ({
-      name: druckbar(b.name), anteil: `${zahlText(b.prozent)} %`,
+    bereiche: r.bereiche.map((b, bi) => ({
+      name: druckbar(b.name), anteil: `${zahlText(b.prozent)} %${o.note && teile?.[bi]?.wert != null ? `, Teilnote ${dezimal(teile[bi].wert!, 2)}` : ''}`,
       kriterien: r.kriterien.flatMap((k, i) => (k.bereich !== b.id ? [] : [{
         titel: druckbar(k.titel), anteil: a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht',
         stufen: STUFEN.map((_, j) => druckbar(k.stufen[j] ?? '')), gewaehlt: w.wahl[i] ?? null,
-        punkte: mss && w.wahl[i] != null ? `${w.punkte[i] ?? punkteMitte(w.wahl[i]!)} Punkte` : '',
+        punkte: k.frei && w.punkte[i] != null ? freiText(w.punkte[i]!, regeln) : mss && w.wahl[i] != null ? `${w.punkte[i] ?? punkteMitte(w.wahl[i]!)} Punkte` : '',
       }])),
     })).filter((b) => b.kriterien.length),
   }

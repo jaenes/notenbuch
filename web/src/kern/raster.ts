@@ -28,6 +28,8 @@ export interface RasterKriterium {
   stufen: string[]
   /** Team- oder Einzelkriterium (fehlt: aus dem Titel erraten wie in der Methodenbox) */
   ebene?: Ebene
+  /** Teilnote: Note bzw. Punkte werden direkt eingetragen (in rasterPunkte), die Stufe ergibt sich daraus */
+  frei?: boolean
 }
 
 export type Ebene = 'gruppe' | 'einzeln'
@@ -67,7 +69,16 @@ export interface RasterDef {
   methodeId?: string
   bereiche: RasterBereich[]
   kriterien: RasterKriterium[]
+  /** Notenpunkte: 0 Punkte in einem Bereich = insgesamt höchstens 3 Punkte */
+  sperrklausel?: boolean
 }
+
+/** Kursarbeit: Raster mit frei eingetragenen Teilnoten */
+export const mitTeilnoten = (r: RasterDef) => r.kriterien.some((k) => k.frei)
+
+/** Stufe, in der eine frei eingetragene Note liegt */
+export const stufeVon = (wert: number, skala: Notenskala): number =>
+  skala === 'punkte15' ? STUFEN.findIndex((s) => wert >= s.punkte[1]) : Math.min(5, Math.max(0, Math.round(wert) - 1))
 
 /** Auswahl je Kriterium: Index der Stufe (0 = Sehr gut … 5 = Ungenügend) oder null; bei MSS optional genaue Punkte */
 export type RasterWahl = (number | null)[]
@@ -87,13 +98,42 @@ export function anteile(r: RasterDef): number[] {
  * 1–6: Dezimalnote (2 Stellen); Notenpunkte: ganze Punkte.
  */
 export function rasterNote(r: RasterDef, wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[] = []): number | undefined {
+  if (mitTeilnoten(r)) return teilnotenGesamt(r, wahl, skala, punkte).note
   const a = anteile(r)
   const idx = r.kriterien.map((_, i) => i).filter((i) => wahl[i] != null && a[i] > 0)
   if (!idx.length) return undefined
   const g = idx.reduce((s, i) => s + a[i], 0)
-  const wert = (i: number) => (skala === 'punkte15' ? punkte[i] ?? punkteMitte(wahl[i]!) : wahl[i]! + 1)
-  const roh = idx.reduce((s, i) => s + wert(i) * a[i], 0) / g
-  return skala === 'punkte15' ? Math.round(roh) : Math.round(roh * 100) / 100
+  const roh = idx.reduce((s, i) => s + kriteriumWert(r, i, wahl, skala, punkte) * a[i], 0) / g
+  return gerundet(roh, skala)
+}
+
+// erst Rechenungenauigkeiten entfernen: 0,6 · 8 + 0,4 · 9,25 ist 8,5 und nicht 8,499…
+const gerundet = (x: number, skala: Notenskala) => { const g = Math.round(x * 1e6) / 1e6; return skala === 'punkte15' ? Math.round(g) : Math.round(g * 100) / 100 }
+
+const kriteriumWert = (r: RasterDef, i: number, wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[]) =>
+  skala === 'punkte15' ? punkte[i] ?? punkteMitte(wahl[i]!) : (r.kriterien[i].frei ? punkte[i] : undefined) ?? wahl[i]! + 1
+
+export interface Teilergebnis { bereich: RasterBereich; /** ungerundet */ wert?: number; offen: number }
+
+/** Ungerundete Teilnote je Bereich aus den bewerteten Kriterien */
+export function teilergebnisse(r: RasterDef, wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[] = []): Teilergebnis[] {
+  return r.bereiche.map((bereich) => {
+    const alle = r.kriterien.map((_, i) => i).filter((i) => r.kriterien[i].bereich === bereich.id && r.kriterien[i].gewicht > 0)
+    const da = alle.filter((i) => wahl[i] != null)
+    const g = da.reduce((s, i) => s + r.kriterien[i].gewicht, 0)
+    return { bereich, offen: alle.length - da.length, wert: g ? da.reduce((s, i) => s + kriteriumWert(r, i, wahl, skala, punkte) * r.kriterien[i].gewicht, 0) / g : undefined }
+  })
+}
+
+/** Gesamtnote aus den Bereichen: Das Verhältnis (z. B. 60 : 40) bleibt auch dann, wenn einzelne Teilnoten noch fehlen. */
+export function teilnotenGesamt(r: RasterDef, wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[] = []): { note?: number; gekappt: boolean; teile: Teilergebnis[] } {
+  const teile = teilergebnisse(r, wahl, skala, punkte)
+  const da = teile.filter((t) => t.wert != null && t.bereich.prozent > 0)
+  const g = da.reduce((s, t) => s + t.bereich.prozent, 0)
+  if (!g) return { gekappt: false, teile }
+  const note = gerundet(da.reduce((s, t) => s + t.wert! * t.bereich.prozent, 0) / g, skala)
+  const gekappt = !!r.sperrklausel && skala === 'punkte15' && note > 3 && da.some((t) => t.wert === 0 && !t.offen)
+  return { note: gekappt ? 3 : note, gekappt, teile }
 }
 
 /** Anzahl der noch nicht bewerteten Kriterien (Gewicht 0 zählt nicht mit) */
