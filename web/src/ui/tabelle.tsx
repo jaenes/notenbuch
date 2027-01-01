@@ -145,18 +145,32 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
 
   const kl = (sp: Spalte, basis = '') => [basis, sp.grenze ? 'hj-grenze' : ''].filter(Boolean).join(' ')
 
+  const auf = (l: Leistung) => klappbar(l) && teile.has(l.id)
+  const teileOffen = spalten.some((sp) => sp.art === 'teil')
+  /** Zeile über den Spaltentiteln: ein Band über allem, was zur aufgeklappten Kursarbeit gehört */
+  const baender = spalten.flatMap((sp, i) => {
+    if (sp.art === 'teil') return []
+    if (sp.art !== 'leistung' || !auf(sp.l)) return [<th key={i} className={kl(sp, 'band-leer' + (sp.art === 'leistung' || sp.art === 'leer' ? '' : ' schnitt-spalte' + (sp.art === 'zeugnis' ? ' stark' : '')))} />]
+    const l = sp.l
+    return [
+      <th key={i} className={kl(sp, 'band')} colSpan={1 + spalten.filter((x) => x.art === 'teil' && x.l.id === l.id).length}>
+        <button className="band-knopf" aria-expanded title="Teilnoten ausblenden" onClick={() => teileUmschalten(l.id)}><span className="band-text">▾ {l.titel}</span></button>
+      </th>,
+    ]
+  })
+
   const kopf = (sp: Spalte) => {
     switch (sp.art) {
       case 'leistung': {
         const l = sp.l
         return (
-          <th key={l.id} className={kl(sp)}>
+          <th key={l.id} className={kl(sp, auf(l) ? 'teil-gesamt' : '')}>
             <div className={'kopfzelle' + (l.geplant ? ' geplant' : '')}>
               {l.geplant && <span className="sehrklein" style={{ color: 'var(--orange)', fontWeight: 600 }}>geplant</span>}
-              <button className="link t kopf-link" title={l.art === 'help' ? 'Plan öffnen' : 'Notenspiegel'} onClick={() => oeffnen(l.art === 'help' ? <LeistungDetail id={l.id} /> : <LeistungSpiegel id={l.id} />)}>{l.titel}</button>
+              <button className="link t kopf-link" title={l.art === 'help' ? 'Plan öffnen' : 'Notenspiegel'} onClick={() => oeffnen(l.art === 'help' ? <LeistungDetail id={l.id} /> : <LeistungSpiegel id={l.id} />)}>{auf(l) ? 'Gesamt' : l.titel}</button>
               <span className="sehrklein">{kurzDatum(l.datum)}{l.art === 'punkte' ? ` · /${zahlText(l.maxPunkte)}` : ''}{l.art === 'help' ? (l.helpAbgeschlossen ? ' · 🔒' : ' · läuft') : ''}</span>
               <button className="gewicht-chip" title="Gewicht ändern" onClick={() => oeffnen(<GewichtBlatt id={l.id} />)}>×{zahlText(l.gewicht)}</button>
-              {klappbar(l) && <button className="teile-knopf" aria-expanded={teile.has(l.id)} title={teile.has(l.id) ? 'Teilnoten ausblenden' : 'Sprache, Inhalt und Teilnoten nebeneinander zeigen'} onClick={() => teileUmschalten(l.id)}>{teile.has(l.id) ? '◂ zu' : 'Teile ▸'}</button>}
+              {klappbar(l) && !auf(l) && <button className="teile-knopf" aria-expanded={false} title="Sprache, Inhalt und Teilnoten nebeneinander zeigen" onClick={() => teileUmschalten(l.id)}>Teile ▸</button>}
               {!l.kategorieId && <span className="sehrklein" style={{ color: 'var(--rot)' }}>ohne Kategorie</span>}
             </div>
           </th>
@@ -226,7 +240,7 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
             {ein.kommentar && <span style={{ position: 'absolute', top: 4, right: 6, fontSize: 8 }} aria-label="Kommentar">💬</span>}
           </>
         )
-        return <td key={l.id} className={kl(sp)}><button className="zelle" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>{inhalt}</button></td>
+        return <td key={l.id} className={kl(sp, auf(l) ? 'teil-gesamt' : '')}><button className="zelle" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>{inhalt}</button></td>
       }
       case 'teil': {
         const t = teil(sp, s)
@@ -254,7 +268,7 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
     const w = sp.art === 'leistung' ? q.klassenschnitt(sp.l, lg) : sp.art === 'leer' ? undefined : mittel(spaltenwerte(sp))
     const key = sp.art === 'leistung' ? sp.l.id : sp.art === 'teil' ? `${sp.l.id}|${sp.t.id}` : sp.art === 'kategorie' ? `${sp.hj}k${sp.k.id}` : `${sp.hj}${sp.art}`
     if (sp.art === 'teil') return <td key={key} className={teilKlasse(sp)} style={{ height: 40, fontSize: 13 }}><Note wert={w} regeln={regeln} dezimal /></td>
-    const basis = sp.art !== 'leistung' && sp.art !== 'leer' ? 'schnitt-spalte' : ''
+    const basis = sp.art === 'leistung' ? (auf(sp.l) ? 'teil-gesamt' : '') : sp.art !== 'leer' ? 'schnitt-spalte' : ''
     return <td key={key} className={kl(sp, basis)} style={{ height: 40, fontSize: 13 }}><Note wert={w} regeln={regeln} dezimal /></td>
   }
 
@@ -263,7 +277,7 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
       <table className="noten">
         <thead>
           <tr className="hj-zeile">
-            <th className="namen" rowSpan={2} style={{ minWidth: 150, textAlign: 'left', padding: '0 10px 8px', verticalAlign: 'bottom' }}>
+            <th className="namen" rowSpan={teileOffen ? 3 : 2} style={{ minWidth: 150, textAlign: 'left', padding: '0 10px 8px', verticalAlign: 'bottom' }}>
               <span className="sehrklein">{sichtbar.length < schueler.length ? `${sichtbar.length} von ${schueler.length}` : schueler.length} Schüler</span>
             </th>
             {gruppen.map((g) => (
@@ -277,6 +291,7 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
               </th>
             ))}
           </tr>
+          {teileOffen && <tr className="band-zeile">{baender}</tr>}
           <tr>{spalten.map(kopf)}</tr>
         </thead>
         <tbody>
@@ -296,7 +311,7 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
               {spalten.map((sp) => zelle(sp, s))}
             </tr>
           ))}
-          <tr>
+          <tr className="schnitt-zeile">
             <td className="namen sehrklein" style={{ padding: '0 10px', fontWeight: 600 }}>Klassenschnitt</td>
             {spalten.map(fuss)}
           </tr>

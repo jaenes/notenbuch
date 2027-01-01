@@ -229,7 +229,8 @@ table.noten thead tr:nth-child(2) th { top: 34px; }
 .hj-knopf .aktuell { font-weight: 500; color: var(--akzent); background: var(--flaeche); border-radius: 8px; padding: 1px 6px; }
 table.noten .hj-grenze { border-left: 3px solid var(--linie); }
 .kopf-link { cursor: pointer; color: var(--text) !important; text-align: center; }
-button.kopfzelle { font: inherit; color: var(--text); }
+button.kopfzelle { font: inherit; font-size: 12px; line-height: 1.2; color: var(--text); }
+button.kopfzelle .t { hyphens: auto; -webkit-hyphens: auto; }
 button.kopfzelle:hover, .kopf-link:hover { text-decoration: underline; text-decoration-color: var(--text3); }
 .hj-note { display: flex; flex-direction: column; align-items: center; min-width: 40px; gap: 1px; }
 .lg-symbol { margin-right: 6px; }
@@ -773,9 +774,18 @@ table.raster td { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-wor
 
 /* Kursarbeit in der Notenübersicht aufgeklappt */
 .teile-knopf { margin-top: 2px; padding: 3px 8px; border: 1px solid color-mix(in srgb, var(--akzent) 40%, transparent); border-radius: 99px; background: var(--flaeche); color: var(--akzent); font: inherit; font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-table.noten .teil-spalte { background-color: color-mix(in srgb, var(--akzent) 4%, var(--flaeche)); }
-table.noten .teil-spalte.bereich { background-color: color-mix(in srgb, var(--akzent) 11%, var(--flaeche)); border-left: 2px solid color-mix(in srgb, var(--akzent) 35%, transparent); }
-table.noten .teil-spalte.letzte { border-right: 2px solid color-mix(in srgb, var(--akzent) 35%, transparent); }
+/* Eigene Farbe statt der Akzentfarbe: muss in jedem Design auffallen und darf keiner Notenfarbe gleichen */
+table.noten { --gruppe: #5566dd; }
+table.noten .teil-gesamt { background: color-mix(in srgb, var(--gruppe) 24%, var(--flaeche)) !important; border-left: 3px solid var(--gruppe); }
+table.noten .teil-spalte { background: color-mix(in srgb, var(--gruppe) 6%, var(--flaeche)) !important; }
+table.noten .teil-spalte.bereich { background: color-mix(in srgb, var(--gruppe) 15%, var(--flaeche)) !important; border-left: 1px solid color-mix(in srgb, var(--gruppe) 60%, transparent); }
+table.noten .teil-spalte.letzte { border-right: 3px solid var(--gruppe); }
+table.noten .schnitt-zeile .teil-gesamt, table.noten .schnitt-zeile .teil-spalte { border-bottom: 3px solid var(--gruppe); }
+table.noten thead tr.band-zeile th { height: 30px; border-bottom: 0; }
+table.noten thead tr.band-zeile th.band { background: var(--gruppe); text-align: left; }
+table.noten thead tr.band-zeile + tr th { top: 64px; }
+.band-knopf { display: block; width: 100%; height: 30px; padding: 0 10px; border: 0; background: none; color: #fff; font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
+.band-text { position: sticky; left: 204px; white-space: nowrap; }
 .teil-spalte .kopfzelle { width: 84px; }
 .teil-spalte .kopfzelle .t { font-size: 11.5px; hyphens: auto; -webkit-hyphens: auto; }
 .teil-spalte .zelle { width: 100%; }
