@@ -274,7 +274,7 @@ export function Tabelle({ lg, aktuell, suche }: { lg: Lerngruppe; aktuell: HJ; s
 
   return (
     <div className="tabelle-wrap">
-      <table className="noten">
+      <table className="noten" ref={(t) => t?.style.setProperty('--namen', `${t.querySelector<HTMLElement>('th.namen')!.offsetWidth}px`)}>
         <thead>
           <tr className="hj-zeile">
             <th className="namen" rowSpan={teileOffen ? 3 : 2} style={{ minWidth: 150, textAlign: 'left', padding: '0 10px 8px', verticalAlign: 'bottom' }}>
