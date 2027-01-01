@@ -775,10 +775,14 @@ table.raster td { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-wor
 /* Kursarbeit in der Notenübersicht aufgeklappt */
 .teile-knopf { margin-top: 2px; padding: 3px 8px; border: 1px solid color-mix(in srgb, var(--akzent) 40%, transparent); border-radius: 99px; background: var(--flaeche); color: var(--akzent); font: inherit; font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 /* Rahmen und Band in der Farbe des Designs; die Teilnoten selbst bleiben ungetönt, damit sie sich von den Schnittspalten abheben */
-table.noten { --gruppe: color-mix(in srgb, var(--akzent) 65%, var(--flaeche)); }
-table.noten .teil-gesamt { background: color-mix(in srgb, var(--akzent) 10%, var(--flaeche)) !important; border-left: 2px solid var(--gruppe); }
-table.noten thead .teil-spalte { background: var(--flaeche); }
-table.noten .teil-spalte.bereich { background: color-mix(in srgb, var(--akzent) 5%, var(--flaeche)) !important; border-left: 1px solid color-mix(in srgb, var(--akzent) 25%, var(--flaeche)); }
+table.noten { --gruppe: color-mix(in srgb, var(--akzent) 65%, var(--flaeche)); --bereich: color-mix(in srgb, var(--akzent) 9%, var(--flaeche)); --bereich-linie: color-mix(in srgb, var(--akzent) 28%, var(--flaeche)); }
+table.noten .teil-gesamt { background: color-mix(in srgb, var(--akzent) 15%, var(--flaeche)) !important; border-left: 2px solid var(--gruppe); }
+table.noten .teil-spalte.bereich { background: var(--bereich) !important; border-left: 1px solid var(--bereich-linie); }
+/* Sprache bzw. Inhalt läuft oben über die eigenen Unterspalten weiter und fasst sie so ein */
+table.noten thead .teil-spalte { background: var(--bereich); }
+table.noten thead .teil-spalte:not(.bereich)::before { content: ''; position: absolute; z-index: -1; inset: 20px 0 0 0; background: var(--flaeche); border-top: 1px solid var(--bereich-linie); }
+table.noten thead .bereich + .teil-spalte:not(.bereich)::before { border-left: 1px solid var(--bereich-linie); border-top-left-radius: 10px; }
+table.noten tbody .bereich + .teil-spalte:not(.bereich) { border-left: 1px solid var(--bereich-linie); }
 table.noten .teil-spalte.letzte { border-right: 2px solid var(--gruppe); }
 table.noten .schnitt-zeile .teil-gesamt, table.noten .schnitt-zeile .teil-spalte { border-bottom: 2px solid var(--gruppe); }
 table.noten thead tr.band-zeile th { height: 30px; border-bottom: 0; }
