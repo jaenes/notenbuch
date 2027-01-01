@@ -118,7 +118,7 @@ export function LeistungSpiegel({ id }: { id: string }) {
         )}
       </>}
       aktionen={<>
-        <div className="zeile"><button className="link" onClick={() => oeffnen(<LeistungDetail id={l.id} />)}>{l.art === 'punkte' ? 'Punkte' : 'Noten'} eintragen und Details ›</button></div>
+        <div className="zeile"><button className="link" onClick={() => oeffnen(<LeistungDetail id={l.id} />)}>{l.peer ? 'Teams, Peer-Punkte und Noten eintragen ›' : `${l.art === 'punkte' ? 'Punkte' : 'Noten'} eintragen und Details ›`}</button></div>
         {l.art === 'raster' && <div className="zeile"><button className="link" onClick={() => oeffnen(<RasterExport leistungId={l.id} />)}>Ausgefüllte Raster als PDF ›</button></div>}
         <div className="zeile"><button className="link" onClick={() => oeffnen(<LeistungFormular lg={lg} hj={l.halbjahr} leistung={l} />)}>Leistung bearbeiten ›</button></div>
       </>} />

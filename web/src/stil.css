@@ -793,3 +793,14 @@ table.noten thead tr.band-zeile + tr th { top: 64px; }
 .teil-spalte .kopfzelle { width: 84px; }
 .teil-spalte .kopfzelle .t { font-size: 11.5px; hyphens: auto; -webkit-hyphens: auto; }
 .teil-spalte .zelle { width: 100%; }
+
+/* Peer-Bewertung */
+.peer-stand { padding: 8px 14px; font-size: 13px; color: var(--text2); border-top: 1px solid var(--linie); }
+.peer-stand.gilt { color: var(--gruen); }
+.peer-stand.zuviel { color: var(--rot); font-weight: 600; }
+.zeile input.peer-feld { width: 72px; flex: none; text-align: right; padding: 6px 10px; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche2); }
+.peer-note { min-width: 44px; text-align: right; }
+.peer-hilfe { padding-bottom: 20px; }
+.peer-hilfe ol, .peer-hilfe ul { margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.45; }
+.peer-hilfe li + li { margin-top: 4px; }
+.peer-hilfe table.liste { margin-top: 8px; }

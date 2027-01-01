@@ -6,7 +6,8 @@ import { finde, normalisiert } from '../kern/importe'
 import { anzeige, dezimal, parseNote, zahlText } from '../kern/notenformat'
 import { heuteISO } from '../kern/notenschluss'
 import { helpStand, versucheText, zusaetzeVon, type HelpVersuch } from '../kern/help'
-import { rasterNote, wirksameWahl, type RasterDef } from '../kern/raster'
+import type { RasterDef } from '../kern/raster'
+import { noteAusTeam, noteVon } from './rasterbewertung'
 import { statusKurz } from '../kern/rechner'
 import { standardSchluessel } from '../kern/schluessel'
 import { KI_FORMAT, type KiAuftrag, type KiEintrag } from '../kern/ki'
@@ -133,11 +134,11 @@ function anwenden(k: KiEintrag, alt: Eintrag | undefined, l: Leistung, lg: Lerng
     }
     e.rasterWahl = wahl
     if (e.rasterPunkte) e.rasterPunkte = punkte
-    const w = wirksameWahl(r, wahl, punkte, eigenesTeam)
-    e.wert = rasterNote(r, w.wahl, lg.skala, w.punkte)
+    e.wert = noteVon(l, schuelerId, e, lg.skala)
   } else if (k.note != null || k.punkte != null) {
     if (l.art === 'help') throw new Error('im HeLP-Plan bitte Könnensnachweise statt Noten angeben')
     if (l.art === 'raster') throw new Error('bei einem Raster bitte die Stufen je Kriterium angeben')
+    if (alterStatus !== 'fehlt' && noteAusTeam(l, schuelerId, e)) throw new Error('die Note kommt hier aus der Gruppennote des Teams')
     bewertet()
     if (l.art === 'punkte') {
       if (k.punkte == null) throw new Error('hier werden Punkte erwartet, keine Note')

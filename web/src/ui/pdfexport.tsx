@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { store, useDaten } from '../daten/store'
 import { FARBEN, type Leistung, type Lerngruppe } from '../daten/modell'
-import { dateiname, hatRaster, klassenliste, notenblatt, rasterblatt } from '../daten/notenblatt'
+import { dateiname, hatRaster, klassenliste, notenblatt, peerzettel, rasterblatt } from '../daten/notenblatt'
 import { Blatt, Gruppe, Schalter, Segment, Zeile, useBlatt, zeigeHinweis } from './basis'
 import { geordnet } from '../kern/namen'
 import { useOrdnung } from './namen'
@@ -13,7 +13,7 @@ interface Fertig { dateien: File[]; laden: File; url: string }
 const kannTeilen = (f: File[]) => matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: f })
 
 /** Knopf „PDF erstellen“ mit Herunterladen bzw. Teilen. auswahl = alles, wovon der Inhalt abhängt */
-function Ausgabe({ auswahl, gesperrt, erzeugen }: { auswahl: unknown[]; gesperrt: boolean; erzeugen: () => Promise<{ dateien: File[]; zip?: string }> }) {
+function Ausgabe({ auswahl, gesperrt, erzeugen, hinweis }: { auswahl: unknown[]; gesperrt: boolean; hinweis?: string; erzeugen: () => Promise<{ dateien: File[]; zip?: string }> }) {
   const [laeuft, setLaeuft] = useState(false)
   const [fertig, setFertig] = useState<Fertig | null>(null)
   // Andere Auswahl oder geänderte Daten: das fertige PDF passt nicht mehr
@@ -44,7 +44,7 @@ function Ausgabe({ auswahl, gesperrt, erzeugen }: { auswahl: unknown[]; gesperrt
     try { await navigator.share({ files: f.dateien }) } catch (e) { if ((e as Error).name !== 'AbortError') laden(f) }
   }
   return (
-    <Gruppe unter="Das PDF entsteht auf deinem Gerät und ist nicht verschlüsselt. Es enthält Namen und Noten, also gut aufbewahren.">
+    <Gruppe unter={hinweis ?? 'Das PDF entsteht auf deinem Gerät und ist nicht verschlüsselt. Es enthält Namen und Noten, also gut aufbewahren.'}>
       <div className="zeile">
         {fertig && kannTeilen(fertig.dateien)
           ? <button className="knopf primaer" onClick={() => void teilen(fertig)}>Teilen, sichern oder drucken …</button>
@@ -100,6 +100,31 @@ export function PdfExport({ lgId, hj: hjStart, schuelerId }: { lgId: string; hj:
         </Gruppe>
       )}
       <Ausgabe auswahl={[art, hj, wer, begruendungen, gesamt, q]} gesperrt={!alle.length} erzeugen={erzeugen} />
+    </Blatt>
+  )
+}
+
+/** Zettel zum Aushandeln der Peer-Punkte: je Team eine Seite, ohne Teams ein leerer Zettel */
+export function PeerZettelExport({ leistungId, teamId }: { leistungId: string; teamId?: string }) {
+  const q = useDaten()
+  const { schliessen } = useBlatt()
+  const l = q.get<Leistung>(leistungId)
+  const lg = q.get<Lerngruppe>(l?.lerngruppeId)
+  const teams = (l?.teams ?? []).filter((t) => t.mitglieder.length && (!teamId || t.id === teamId))
+  const [leer, setLeer] = useState(!teams.length)
+  if (!l?.peer || !lg) return <Blatt titel="–"><p>Nicht gefunden.</p></Blatt>
+  const erzeugen = async () => {
+    const pdf = await import('./pdf')
+    const blob = await pdf.peerZettelPdf((leer ? [undefined] : teams).map((t) => peerzettel(store.getSnapshot(), lg, l, t)), FARBEN[lg.farbe] ?? FARBEN.blau)
+    return { dateien: [alsPdf(blob, dateiname('Peer-Bewertung', l.titel, lg.name, !leer && teams.length === 1 ? teams[0].name : ''))] }
+  }
+  return (
+    <Blatt titel="Zettel drucken" rechts={<button className="knopf flach" onClick={schliessen}>Fertig</button>}>
+      <Gruppe titel={l.titel} unter={leer ? 'Ein leerer Zettel zum Kopieren. Die Gruppe trägt ihre Namen selbst ein.' : `Mit Namen ausgefüllt, ${teams.length === 1 ? 'eine Seite' : `${teams.length} Seiten, für jedes Team eine`}. Alle tragen ihren Beitrag und ihre Punkte ein und unterschreiben.`}>
+        {teams.length > 0 ? <Schalter label="Leerer Zettel ohne Namen" wert={leer} setze={setLeer} /> : <Zeile><span className="klein">Es gibt noch keine Teams.</span></Zeile>}
+      </Gruppe>
+      {!leer && l.peer.basis === 'note' && <p className="klein" style={{ margin: '0 4px 12px' }}>Bei dieser Variante steht die Gruppennote auf dem Zettel, sobald sie eingetragen ist.</p>}
+      <Ausgabe auswahl={[leer, q]} gesperrt={false} erzeugen={erzeugen} hinweis={leer ? 'Das PDF entsteht auf deinem Gerät und enthält keine Namen.' : undefined} />
     </Blatt>
   )
 }

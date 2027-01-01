@@ -4,7 +4,7 @@ import { jsPDF } from 'jspdf'
 import autoTable, { type CellHookData } from 'jspdf-autotable'
 import normalUrl from '../schrift/inter-400.ttf?url'
 import fettUrl from '../schrift/inter-600.ttf?url'
-import type { DruckNote, Klassenliste, Notenblatt, Rasterblatt } from '../daten/notenblatt'
+import type { DruckNote, Klassenliste, Notenblatt, Peerzettel, Rasterblatt } from '../daten/notenblatt'
 import { guete, type Notenskala } from '../kern/notenformat'
 import { STUFEN_FARBE, STUFEN_TEXT } from '../kern/raster'
 
@@ -253,6 +253,42 @@ export async function rasterPdf(blaetter: Rasterblatt[], skala: Notenskala, farb
     fertig.push(doc.output('blob'))
   }
   return fertig
+}
+
+/** Zettel zum Ausfüllen in der Gruppe, je Team eine Seite */
+export async function peerZettelPdf(zettel: Peerzettel[], farbe: string): Promise<Blob> {
+  const doc = await neuesPdf(false, `Peer-Bewertung ${zettel[0].titel}`)
+  const breite = doc.internal.pageSize.getWidth(), innen = breite - 2 * RAND
+  zettel.forEach((z, i) => {
+    if (i) doc.addPage()
+    doc.setFillColor(...hex(farbe)); doc.rect(0, 0, breite, 6, 'F')
+    let y = 54
+    text(doc, 'Peer-Bewertung', RAND, y, 20, { fett: true })
+    y += 20
+    y += (text(doc, z.titel, RAND, y, 12, { fett: true, breite: innen }) - 1) * 15 + 15
+    text(doc, z.untertitel, RAND, y, 9.5, { farbe: GRAU, breite: innen })
+    y += 26
+    text(doc, z.team ? `Gruppe: ${z.team}` : 'Gruppe: ____________________________', RAND, y, 11, { fett: true })
+    y += 22
+    z.anleitung.forEach((t, n) => {
+      text(doc, `${n + 1}.`, RAND, y, 10)
+      y += text(doc, t, RAND + 16, y, 10, { breite: innen - 16 }) * 13.5 + 3
+    })
+    const leer = !z.namen.length
+    const zeilen = leer ? ['', '', '', '', ''] : z.namen
+    const hoehe = Math.max(34, Math.min(62, (doc.internal.pageSize.getHeight() - y - 130) / (zeilen.length + 1)))
+    autoTable(doc, {
+      startY: y + 6, margin: { left: RAND, right: RAND, top: 40, bottom: 40 }, theme: 'grid', rowPageBreak: 'avoid',
+      styles: { font: 'Inter', fontSize: 10, textColor: TEXT, cellPadding: 6, lineColor: [150, 147, 160], lineWidth: 0.6, valign: 'middle' },
+      headStyles: { fillColor: HELL, textColor: TEXT, fontStyle: 'bold', fontSize: 9.5 },
+      columnStyles: { 0: { cellWidth: 125 }, 2: { cellWidth: 58 }, 3: { cellWidth: 120 } },
+      head: [['Name', 'Mein Beitrag', 'Punkte', 'Unterschrift']],
+      body: [...zeilen.map((n) => [{ content: n, styles: { minCellHeight: hoehe } }, '', '', '']),
+        [{ content: z.gesamt ? `Summe (höchstens ${z.gesamt} Punkte)` : 'Summe (höchstens ______ Punkte)', colSpan: 2, styles: { halign: 'right' as const, fontStyle: 'bold' as const, minCellHeight: 30 } }, '', '']],
+    })
+    text(doc, 'Datum: ____________________', RAND, tabelleEnde(doc) + 34, 10)
+  })
+  return doc.output('blob')
 }
 
 /** Mehrere PDFs in eine ZIP-Datei packen */

@@ -2,13 +2,14 @@
 
 import type { Abfragen } from './abfragen'
 import type { Eintrag, Leistung, Lerngruppe, Schueler, Schuljahr } from './modell'
-import { wirksam } from './rasterbewertung'
+import { gruppennoteVon, noteAusTeam, noteVon, peerStandVon, peerVon, teamVon, wirksam } from './rasterbewertung'
 import { anzeige, dezimal, zahlText, type Rechenregeln } from '../kern/notenformat'
 import { heuteISO } from '../kern/notenschluss'
 import { statusKurz, zaehlt } from '../kern/rechner'
 import { notenspiegel } from '../kern/notenspiegel'
 import { zusaetzeVon, type HelpErgebnis } from '../kern/help'
-import { STUFEN, anteile, mitTeilnoten, teilnotenGesamt, offeneKriterien, punkteMitte, rasterNote, type RasterDef } from '../kern/raster'
+import { JE_KOPF } from '../kern/peer'
+import { STUFEN, anteile, mitTeilnoten, teilnotenGesamt, offeneKriterien, punkteMitte, type RasterDef, type RasterTeam } from '../kern/raster'
 
 /** Emojis und andere Zeichen entfernen, die die PDF-Schrift nicht hat */
 export const druckbar = (t: string) => t.normalize('NFC')
@@ -48,6 +49,16 @@ const schnittNote = (w?: number): DruckNote => (w == null ? { text: '–' } : { 
 
 const freiText = (n: number, regeln: Rechenregeln) => (regeln.skala === 'punkte15' ? `${zahlText(n)} Punkte` : `Note ${anzeige(n, regeln)}`)
 
+/** „Gruppennote 11 Punkte, Peer-Bewertung: 23 Punkte (gleich verteilt wären 20)“ – ohne Namen anderer Schüler */
+function peerText(l: Leistung, schuelerId: string, e: Eintrag, regeln: Rechenregeln): string | undefined {
+  const team = l.peer && teamVon(l, schuelerId)
+  if (!team || (l.art === 'note' ? !noteAusTeam(l, schuelerId, e) : l.art !== 'raster')) return undefined
+  const g = gruppennoteVon(l, team, regeln.skala)
+  const p = peerVon(l, schuelerId, regeln.skala)
+  if (g == null) return undefined
+  return `${l.art === 'note' ? 'Gruppennote' : 'Teamkriterien'}: ${freiText(g, regeln)}${p ? `, Peer-Bewertung: ${zahlText(p.eigene)} Punkte (gleich verteilt wären es ${zahlText(p.soll)})${p.regel.prozent < 100 ? `, zählt zu ${zahlText(p.regel.prozent)} %` : ''}` : ''}`
+}
+
 /** Begründung, Rasterstufen, Könnensnachweise: alles, was die Note erklärt */
 function details(l: Leistung, s: Schueler, regeln: Rechenregeln, e?: Eintrag): string[] {
   if (!e) return []
@@ -65,6 +76,7 @@ function details(l: Leistung, s: Schueler, regeln: Rechenregeln, e?: Eintrag): s
     const stufen = w.r.kriterien.flatMap((k, i) => (w.wahl[i] == null ? [] : [`${k.titel}: ${k.frei && w.punkte[i] != null ? freiText(w.punkte[i]!, regeln) : STUFEN[w.wahl[i]!].name}`]))
     if (stufen.length) z.push(stufen.join(' · '))
   }
+  if (e.status === 'gewertet') { const p = peerText(l, s.id, e, regeln); if (p) z.push(p) }
   if (e.kommentar.trim()) z.push(e.kommentar)
   return z.map(druckbar).filter(Boolean)
 }
@@ -160,7 +172,7 @@ export function rasterblatt(q: Abfragen, lg: Lerngruppe, l: Leistung, s: Schuele
   const a = anteile(r)
   const mss = lg.skala === 'punkte15'
   const regeln = q.regeln(lg)
-  const berechnet = rasterNote(r, w.wahl, lg.skala, w.punkte)
+  const berechnet = noteVon(l, s.id, e, lg.skala)
   const wert = e && q.wirksamerWert(e, l, lg)
   const offen = offeneKriterien(r, w.wahl)
   const hinweise: string[] = []
@@ -169,6 +181,7 @@ export function rasterblatt(q: Abfragen, lg: Lerngruppe, l: Leistung, s: Schuele
   const gesamt = mitTeilnoten(r) ? teilnotenGesamt(r, w.wahl, lg.skala, w.punkte) : undefined
   const teile = gesamt?.teile
   if (o.note && gesamt?.gekappt) hinweise.push('0 Punkte in Sprache oder Inhalt: insgesamt höchstens 3 Punkte.')
+  if (o.note && e) { const p = peerText(l, s.id, e, regeln); if (p) hinweise.push(`${p}.`) }
   if (e?.nachtermin) hinweise.push('Note aus dem Nachtermin.')
   return {
     name: druckbar(`${s.vorname} ${s.nachname}`), leistung: druckbar(l.titel),
@@ -185,6 +198,31 @@ export function rasterblatt(q: Abfragen, lg: Lerngruppe, l: Leistung, s: Schuele
         punkte: k.frei && w.punkte[i] != null ? freiText(w.punkte[i]!, regeln) : mss && w.wahl[i] != null ? `${w.punkte[i] ?? punkteMitte(w.wahl[i]!)} Punkte` : '',
       }])),
     })).filter((b) => b.kriterien.length),
+  }
+}
+
+/** Zettel, auf dem eine Gruppe ihre Peer-Punkte aushandelt */
+export interface Peerzettel { titel: string; untertitel: string; team: string; anleitung: string[]; namen: string[]; gesamt: string }
+
+export function peerzettel(q: Abfragen, lg: Lerngruppe, l: Leistung, team?: RasterTeam): Peerzettel {
+  const regel = l.peer!
+  const regeln = q.regeln(lg)
+  const namen = (team?.mitglieder ?? []).map((m) => q.get<Schueler>(m)).filter((s): s is Schueler => !!s).map((s) => druckbar(`${s.vorname} ${s.nachname}`))
+  const g = team && gruppennoteVon(l, team, lg.skala)
+  const st = team && peerStandVon(l, team, lg.skala)
+  const gesamt = st?.gesamt
+  const kopf = regel.basis === 'kopf'
+  return {
+    titel: druckbar(l.titel), untertitel: druckbar([lg.name, lg.fach, langDatum(l.datum)].filter(Boolean).join(' · ')), team: druckbar(team?.name ?? ''), namen,
+    gesamt: gesamt != null ? zahlText(gesamt) : '',
+    anleitung: [
+      'Entscheidet gemeinsam, wer wie viel zum Ergebnis beigetragen hat, und verteilt dafür eure Punkte.',
+      kopf ? `Ihr bekommt ${JE_KOPF} Punkte pro Person${gesamt != null ? `, zusammen also ${zahlText(gesamt)} Punkte` : ''}. Haben alle gleich viel beigetragen, bekommt jede Person ${JE_KOPF}.`
+        : g != null && st?.soll != null ? `Eure Gruppennote ist ${lg.skala === 'punkte15' ? freiText(g, regeln) : `${anzeige(g, regeln)}, das sind ${st.soll} Notenpunkte`}. Mal ${namen.length} Personen ergibt das ${zahlText(gesamt)} Punkte. Haben alle gleich viel beigetragen, bekommt jede Person ${st.soll}.`
+          : 'Eure Punkte ergeben sich aus der Gruppennote in Notenpunkten mal der Zahl der Personen. Haben alle gleich viel beigetragen, bekommen alle gleich viele Punkte.',
+      `Wer mehr beigetragen hat, bekommt mehr, wer weniger beigetragen hat, weniger.${kopf ? '' : ' Mehr als 15 Punkte für eine Person gehen nicht.'} Ihr dürft nicht mehr Punkte verteilen, als ihr habt.`,
+      'Begründet die Punkte kurz. Mit der Unterschrift stimmt ihr der Verteilung zu.',
+    ],
   }
 }
 

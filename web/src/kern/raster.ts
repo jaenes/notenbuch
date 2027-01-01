@@ -46,6 +46,10 @@ export interface RasterTeam {
   rasterNr: number
   wahl: RasterWahl
   punkte: (number | null)[]
+  /** Leistung ohne Raster: eine Note fürs ganze Team */
+  gruppennote?: number
+  /** Peer-Bewertung: in der Gruppe ausgehandelte Punkte je Mitglied */
+  peer?: Record<string, number | undefined>
 }
 
 /**
@@ -99,16 +103,24 @@ export function anteile(r: RasterDef): number[] {
  */
 export function rasterNote(r: RasterDef, wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[] = []): number | undefined {
   if (mitTeilnoten(r)) return teilnotenGesamt(r, wahl, skala, punkte).note
+  return mitGruppenwert(r, wahl, skala, punkte)
+}
+
+/** Note aus dem Raster; gruppe verändert dabei den ungerundeten Teil aus den Teamkriterien (Peer-Bewertung) */
+export function mitGruppenwert(r: RasterDef, wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[] = [], gruppe?: (wert: number) => number): number | undefined {
   const a = anteile(r)
-  const idx = r.kriterien.map((_, i) => i).filter((i) => wahl[i] != null && a[i] > 0)
-  if (!idx.length) return undefined
-  const g = idx.reduce((s, i) => s + a[i], 0)
-  const roh = idx.reduce((s, i) => s + kriteriumWert(r, i, wahl, skala, punkte) * a[i], 0) / g
-  return gerundet(roh, skala)
+  const teil = (eb: Ebene) => {
+    const idx = r.kriterien.map((_, i) => i).filter((i) => wahl[i] != null && a[i] > 0 && ebeneVon(r.kriterien[i]) === eb)
+    const g = idx.reduce((s, i) => s + a[i], 0)
+    return { g, summe: idx.reduce((s, i) => s + kriteriumWert(r, i, wahl, skala, punkte) * a[i], 0) }
+  }
+  const t = teil('gruppe'), e = teil('einzeln')
+  if (!(t.g + e.g)) return undefined
+  return gerundet(((gruppe && t.g ? gruppe(t.summe / t.g) * t.g : t.summe) + e.summe) / (t.g + e.g), skala)
 }
 
 // erst Rechenungenauigkeiten entfernen: 0,6 · 8 + 0,4 · 9,25 ist 8,5 und nicht 8,499…
-const gerundet = (x: number, skala: Notenskala) => { const g = Math.round(x * 1e6) / 1e6; return skala === 'punkte15' ? Math.round(g) : Math.round(g * 100) / 100 }
+export const gerundet = (x: number, skala: Notenskala) => { const g = Math.round(x * 1e6) / 1e6; return skala === 'punkte15' ? Math.round(g) : Math.round(g * 100) / 100 }
 
 const kriteriumWert = (r: RasterDef, i: number, wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[]) =>
   skala === 'punkte15' ? punkte[i] ?? punkteMitte(wahl[i]!) : (r.kriterien[i].frei ? punkte[i] : undefined) ?? wahl[i]! + 1

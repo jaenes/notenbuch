@@ -6,7 +6,8 @@ import { dezimal, zahlText } from '../kern/notenformat'
 import { statusKurz, type Eintragsstatus } from '../kern/rechner'
 import { zusaetzeVon } from '../kern/help'
 import { HelpEintrag } from './help'
-import { RasterEintrag } from './teams'
+import { RasterEintrag, TeamBilden, TeamNote } from './teams'
+import { noteAusTeam, teamsNeuRechnen } from '../daten/rasterbewertung'
 import { geordnet } from '../kern/namen'
 import { useOrdnung } from './namen'
 
@@ -87,7 +88,7 @@ export function EintragEditor({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Sc
     <>
       <Gruppe unter={l.art === 'help' && status === 'fehlt' ? 'Entschuldigt: Der Plan zählt für diesen Schüler nicht, bis du wieder auf „Bewerten“ stellst.' : STATUS_HILFE[status](statusKurz('unentschuldigt', regeln.skala))}>
         <div style={{ padding: 10 }}>
-          <Segment breit wert={status} setze={(st: Eintragsstatus) => setze({ status: st, nachtermin: undefined })}
+          <Segment breit wert={status} setze={(st: Eintragsstatus) => { setze({ status: st, nachtermin: undefined }); if (st === 'gewertet') teamsNeuRechnen(l.id, s.id) }}
             werte={[['gewertet', l.art === 'help' ? 'Bewerten' : 'Note'], ['fehlt', 'Entschuldigt'], ['unentschuldigt', statusKurz('unentschuldigt', regeln.skala)], ['nichtGewertet', 'NF']]} />
         </div>
       </Gruppe>
@@ -105,10 +106,11 @@ export function EintragEditor({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Sc
       )}
       {l.art === 'help' ? (status === 'gewertet' && <HelpEintrag l={l} lg={lg} s={s} />) : zeigeNote && l.art === 'raster' && l.raster ? (
         <RasterEintrag l={l} lg={lg} s={s} nachtermin={status === 'fehlt'} fertig={() => setNtModus(false)} />
-      ) : zeigeNote && (l.art === 'note' ? (
+      ) : zeigeNote && status === 'gewertet' && noteAusTeam(l, s.id, e) ? <TeamNote l={l} lg={lg} s={s} /> : zeigeNote && (l.art === 'note' ? (
         <Gruppe titel={status === 'fehlt' ? 'Note aus dem Nachtermin' : 'Note'}>
           <Schnellwahl regeln={regeln} gewaehlt={e?.wert} waehle={(w) => setzeNote({ wert: e?.wert != null && Math.abs(e.wert - w) < 1e-6 ? undefined : w })} />
           <Zeile label="Freie Eingabe"><NotenFeld regeln={regeln} wert={e?.wert} setze={(w) => setzeNote({ wert: w })} platzhalter={regeln.skala === 'note1bis6' ? 'z. B. 2,3' : '0–15'} /></Zeile>
+          {l.peer && status === 'gewertet' && !e?.nachtermin && <TeamBilden l={l} lg={lg} s={s} />}
         </Gruppe>
       ) : (
         <Gruppe titel={status === 'fehlt' ? 'Punkte aus dem Nachtermin' : 'Punkte'} unter={e?.punkte != null && e.punkte > l.maxPunkte ? `Mehr als ${zahlText(l.maxPunkte)} Punkte – es wird mit ${zahlText(l.maxPunkte)} gerechnet.` : undefined}>

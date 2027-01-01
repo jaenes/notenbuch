@@ -1,6 +1,7 @@
 import type { Notenskala } from '../kern/notenformat'
 import type { Notenschluessel, Rundung } from '../kern/schluessel'
 import type { VorlageStufe } from '../kern/vorlagen'
+import type { PeerRegel } from '../kern/peer'
 import type { RasterDef, RasterTeam, RasterWahl } from '../kern/raster'
 import type { HelpVersuch } from '../kern/help'
 import type { Eintragsstatus } from '../kern/rechner'
@@ -112,6 +113,8 @@ export interface Leistung extends Basis {
   weitereRaster?: RasterDef[]
   /** Teams: Teamkriterien einmal für alle, Einzelkriterien je Schüler */
   teams?: RasterTeam[]
+  /** Peer-Bewertung in den Teams */
+  peer?: PeerRegel
   /** HeLP-Plan beendet: Wer nie angetreten ist, bekommt jetzt die 6 */
   helpAbgeschlossen?: boolean
   quelle: string

@@ -4,7 +4,9 @@ import { store } from './store'
 import type { Abfragen } from './abfragen'
 import type { Eintrag, Leistung, Lerngruppe } from './modell'
 import { neueId } from './modell'
-import { rasterNote, wirksameWahl, type RasterDef, type RasterTeam, type RasterWahl } from '../kern/raster'
+import { ebeneVon, gerundet, mitGruppenwert, mitTeilnoten, rasterNote, wirksameWahl, type RasterDef, type RasterTeam, type RasterWahl } from '../kern/raster'
+import { peerStand, peerWert, type PeerRegel } from '../kern/peer'
+import type { Notenskala } from '../kern/notenformat'
 import { eintragSetzen } from '../ui/eintrag'
 
 export const rasterListe = (l: Leistung): RasterDef[] => [l.raster, ...(l.weitereRaster ?? [])].filter((r): r is RasterDef => !!r)
@@ -19,24 +21,58 @@ export function wirksam(l: Leistung, schuelerId: string, e?: Eintrag) {
   return { nr, r, team: teamVon(l, schuelerId), ...wirksameWahl(r, e?.rasterWahl, e?.rasterPunkte, teamVon(l, schuelerId)) }
 }
 
+/** Note des Teams: bei Rastern aus den Teamkriterien, sonst die eingetragene Gruppennote */
+export function gruppennoteVon(l: Leistung, team: RasterTeam, skala: Notenskala): number | undefined {
+  if (l.art === 'note') return team.gruppennote
+  const r = rasterVon(l, team.rasterNr)
+  return r && rasterNote(r, r.kriterien.map((k, i) => (ebeneVon(k) === 'gruppe' ? team.wahl[i] ?? null : null)), skala, team.punkte)
+}
+
+export const peerStandVon = (l: Leistung, team: RasterTeam, skala: Notenskala) =>
+  l.peer && peerStand(l.peer, team.mitglieder, team.peer, gruppennoteVon(l, team, skala), skala)
+
+/** Peer-Punkte eines Schülers, wenn die Verteilung seines Teams gilt */
+export function peerVon(l: Leistung, schuelerId: string, skala: Notenskala): { regel: PeerRegel; eigene: number; soll: number } | undefined {
+  const team = l.peer && teamVon(l, schuelerId)
+  const st = team && peerStandVon(l, team, skala)
+  return st?.gilt ? { regel: l.peer!, eigene: team!.peer![schuelerId]!, soll: st.soll! } : undefined
+}
+
+/** Kommt die Note (Leistung ohne Raster) aus dem Team? Ein Nachtermin wird einzeln benotet. */
+export const noteAusTeam = (l: Leistung, schuelerId: string, e?: Eintrag) => l.art === 'note' && !!l.peer && !e?.nachtermin && !!teamVon(l, schuelerId)
+
+/** Die Note eines Schülers aus Raster bzw. Gruppennote, samt Peer-Bewertung */
+export function noteVon(l: Leistung, schuelerId: string, e: Eintrag | undefined, skala: Notenskala): number | undefined {
+  const p = peerVon(l, schuelerId, skala)
+  const mitPeer = p && ((g: number) => peerWert(g, p.eigene, p.soll, p.regel, skala))
+  if (l.art === 'note') {
+    const g = teamVon(l, schuelerId)?.gruppennote
+    return g == null || !mitPeer ? g : gerundet(mitPeer(g), skala)
+  }
+  const w = wirksam(l, schuelerId, e)
+  return mitPeer && !mitTeilnoten(w.r) ? mitGruppenwert(w.r, w.wahl, skala, w.punkte, mitPeer) : rasterNote(w.r, w.wahl, skala, w.punkte)
+}
+
 /** Eigene Auswahl eines Schülers setzen und Note neu berechnen */
 export function schuelerRasterSetzen(l: Leistung, lg: Lerngruppe, schuelerId: string, a: { wahl?: RasterWahl; punkte?: (number | null)[]; rasterNr?: number }, extra: Partial<Eintrag> = {}) {
   const q = store.getSnapshot()
   const e = q.eintrag(l.id, schuelerId)
   const neuE = { ...e, rasterWahl: a.wahl ?? e?.rasterWahl, rasterPunkte: a.punkte ?? e?.rasterPunkte, rasterNr: a.rasterNr ?? e?.rasterNr } as Eintrag
-  const w = wirksam(l, schuelerId, neuE)
   eintragSetzen(l.id, schuelerId, { rasterWahl: neuE.rasterWahl, rasterPunkte: neuE.rasterPunkte, rasterNr: neuE.rasterNr || undefined,
-    wert: rasterNote(w.r, w.wahl, q.regeln(lg).skala, w.punkte), ...extra })
+    wert: noteVon(l, schuelerId, neuE, q.regeln(lg).skala), ...extra })
 }
 
 /** Alle Mitglieder eines Teams neu berechnen (nach Änderung der Teamwerte oder Mitglieder) */
-function mitgliederNeuRechnen(l: Leistung, lg: Lerngruppe, ids: string[]) {
+function mitgliederNeuRechnen(l: Leistung, lg: Lerngruppe, ids: string[], geleert = false) {
   const q = store.getSnapshot()
   for (const sid of ids) {
     const e = q.eintrag(l.id, sid)
     if (e && e.status !== 'gewertet') continue
-    const w = wirksam(l, sid, e)
-    const wert = rasterNote(w.r, w.wahl, q.regeln(lg).skala, w.punkte)
+    if (l.art === 'note') {
+      // Wer schon eine Note hat, behält sie, bis das Team eine bekommt
+      if (e?.nachtermin || (teamVon(l, sid) && teamVon(l, sid)!.gruppennote == null && !geleert)) continue
+    }
+    const wert = noteVon(l, sid, e, q.regeln(lg).skala)
     if (e?.wert !== wert) eintragSetzen(l.id, sid, { wert })
   }
 }
@@ -53,13 +89,25 @@ export function teamSpeichern(l: Leistung, lg: Lerngruppe, team: RasterTeam) {
   }
   store.aendern(l, { teams })
   const neu = store.getSnapshot().get<Leistung>(l.id)!
-  mitgliederNeuRechnen(neu, lg, [...new Set([...team.mitglieder, ...(alt?.mitglieder ?? [])])])
+  // Team, aus dem jemand abgeworben wurde, mitrechnen: dort stimmt die Verteilung nicht mehr
+  const betroffen = (l.teams ?? []).filter((t) => t.id !== team.id && t.mitglieder.some((m) => team.mitglieder.includes(m))).flatMap((t) => t.mitglieder)
+  mitgliederNeuRechnen(neu, lg, [...new Set([...team.mitglieder, ...(alt?.mitglieder ?? []).filter((m) => l.art !== 'note' || team.mitglieder.includes(m) || alt?.gruppennote != null), ...betroffen])],
+    alt?.gruppennote != null && team.gruppennote == null)
+}
+
+/** Nach geänderter Peer-Regel oder wenn jemand wieder bewertet wird */
+export function teamsNeuRechnen(leistungId: string, nur?: string) {
+  const q = store.getSnapshot()
+  const l = q.get<Leistung>(leistungId)
+  const lg = q.get<Lerngruppe>(l?.lerngruppeId)
+  if (!l || !lg || (l.art === 'note' ? !l.peer : l.art !== 'raster')) return
+  mitgliederNeuRechnen(l, lg, (l.teams ?? []).flatMap((t) => t.mitglieder).filter((m) => !nur || m === nur))
 }
 
 export function teamLoeschen(l: Leistung, lg: Lerngruppe, id: string) {
   const alt = l.teams?.find((t) => t.id === id)
   store.aendern(l, { teams: (l.teams ?? []).filter((t) => t.id !== id) })
-  if (alt) mitgliederNeuRechnen(store.getSnapshot().get<Leistung>(l.id)!, lg, alt.mitglieder)
+  if (alt && (l.art !== 'note' || alt.gruppennote != null)) mitgliederNeuRechnen(store.getSnapshot().get<Leistung>(l.id)!, lg, alt.mitglieder)
 }
 
 export const neuesTeam = (l: Leistung, rasterNr = 0): RasterTeam =>
@@ -81,9 +129,9 @@ export function gewichtungFolgen(q: Abfragen, l: Leistung, lg: Lerngruppe, nr: n
     const w = wirksam(neuL, s.id, e)
     // ohne angeklickte Stufen gibt es nichts zu rechnen, eine übernommene Note bleibt
     if (w.nr !== nr || !w.wahl.some((x) => x != null)) return []
-    const neu = rasterNote(w.r, w.wahl, skala, w.punkte)
+    const neu = noteVon(neuL, s.id, e, skala)
     if (neu === e.wert) return []
-    return [{ s, alt: e.wert, neu, fest: e.ueberschreibung != null, sonder: e.wert != null && e.wert !== rasterNote(rasterVon(l, nr)!, w.wahl, skala, w.punkte) }]
+    return [{ s, alt: e.wert, neu, fest: e.ueberschreibung != null, sonder: e.wert != null && e.wert !== noteVon(l, s.id, e, skala) }]
   })
 }
 

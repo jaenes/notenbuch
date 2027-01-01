@@ -14,8 +14,9 @@ import { RasterExport } from './pdfexport'
 import { HelpPlan } from './help'
 import { KursarbeitAufbau } from './kursarbeit'
 import { IQB_NAME, kursarbeitRaster, teilnotenFehler } from '../kern/kursarbeit'
+import { PeerEinstellung } from './peer'
 import { TeamListe } from './teams'
-import { gewichtungAnwenden, rasterListe, wirksam } from '../daten/rasterbewertung'
+import { gewichtungAnwenden, noteAusTeam, teamsNeuRechnen, teamVon, rasterListe, wirksam } from '../daten/rasterbewertung'
 import { gewichtungGueltig, mitTeilnoten, offeneKriterien, type RasterDef } from '../kern/raster'
 import { StatusMarke } from './statusmarke'
 import { statusKurz, zaehlt, type Eintragsstatus } from '../kern/rechner'
@@ -86,6 +87,7 @@ export function LeistungDetail({ id }: { id: string }) {
       {l.art === 'raster' && l.raster && <Gruppe>{rasterListe(l).map((r, nr, alle) => <GewichtungZeile key={nr} leistungId={l.id} r={r} nr={nr} mitName={alle.length > 1} />)}
         <Zeile><button className="link" onClick={() => oeffnen(<RasterExport leistungId={l.id} />)}>Ausgefüllte Raster als PDF …</button></Zeile></Gruppe>}
       {l.art === 'raster' && l.raster && !mitTeilnoten(l.raster) && <TeamListe l={l} lg={lg} />}
+      {l.art === 'note' && l.peer && <TeamListe l={l} lg={lg} />}
       {l.art !== 'help' && <Gruppe titel={l.art === 'punkte' ? 'Punkte erfassen' : l.art === 'raster' ? 'Bewerten' : 'Noten erfassen'}
         unter={l.art === 'raster' ? 'Schüler antippen und die Stufen je Kriterium anklicken. Fehlen (entschuldigt, NF6/NF00, NF) stellst du dort oben ein.' : l.art === 'punkte' ? 'Punkte eintippen, die Note kommt aus dem Notenschlüssel. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'
           : 'Eingabe wie „2+“, „2-“, „2,3“, „1-2“ bzw. Notenpunkte. „e“ = entschuldigt (Nachtermin), „nf6“/„nf00“ oder „u“ = unentschuldigt, „nf“ = nicht feststellbar. Bei Entschuldigten einfach später die Nachtermin-Note eintippen. Enter springt weiter.'}>
@@ -137,12 +139,13 @@ function ErfassungsZeile({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schuele
     else if (l.art === 'punkte') eintragSetzen(l.id, s.id, { status: 'gewertet', punkte: leseZahl(t), ...nt })
     else eintragSetzen(l.id, s.id, { status: 'gewertet', wert: parseNote(t, regeln), ...nt })
   }
-  if (l.art === 'raster') {
+  if (l.art === 'raster' || (noteAusTeam(l, s.id, e) && (e?.status ?? 'gewertet') === 'gewertet')) {
     return (
       <div className="zeile klickbar" onClick={() => oeffnen(<EintragBlatt leistungId={l.id} schuelerId={s.id} />)}>
         <Avatar s={s} groesse={28} />
         <div className="label">{s.vorname} {s.nachname}
           {(() => {
+            if (l.art !== 'raster') return <div className="sehrklein">👥 {teamVon(l, s.id)?.name}</div>
             const w = wirksam(l, s.id, e)
             const n = w.wahl.filter((x) => x != null).length
             const teile = [w.team ? `👥 ${w.team.name}` : '', rasterListe(l).length > 1 ? w.r.name : '', n > 0 && offeneKriterien(w.r, w.wahl) > 0 ? `${n}/${w.r.kriterien.length} Kriterien` : ''].filter(Boolean)
@@ -203,18 +206,26 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art:
   const teilnoten = !!raster && mitTeilnoten(raster)
   const rasterGesperrt = !!leistung?.raster && q.eintraegeVon(leistung.id).some((e) => e.rasterWahl?.some((w) => w != null))
   const rasterListe = q.rastervorlagen()
+  const [peer, setPeer] = useState(leistung?.peer)
+  const peerMoeglich = !kursarbeit && !teilnoten && (art === 'note' || art === 'raster')
+  const teams = leistung?.teams ?? []
+  /** Noten kommen aus den Teams: Art und Peer-Bewertung bleiben, bis die Teams aufgelöst sind */
+  const ausTeams = leistung?.art === 'note' && !!leistung.peer && teams.length > 0
   const [schluesselOffen, setSchluesselOffen] = useState(false)
   const gueltig = titel.trim() && kategorieId && gewicht != null && gewicht >= 0 && (art === 'note' || art === 'help' || (art === 'raster' ? !!raster && gewichtungGueltig(raster) && !(teilnoten && teilnotenFehler(raster)) : (maxPunkte ?? 0) > 0))
 
   const sichern = () => {
     const daten = {
       titel: titel.trim(), datum, halbjahr, kategorieId, art, maxPunkte: art === 'punkte' ? maxPunkte ?? 0 : 0,
-      gewicht: gewicht ?? 1, geplant, notiz, schluessel: art === 'punkte' ? schluessel : undefined, rundung: art === 'punkte' ? rundung : undefined, raster: art === 'raster' ? raster : undefined,
+      gewicht: gewicht ?? 1, geplant, notiz, schluessel: art === 'punkte' ? schluessel : undefined, rundung: art === 'punkte' ? rundung : undefined, raster: art === 'raster' ? raster : undefined, peer: peerMoeglich ? peer : undefined,
     }
     // Aufbau geändert, obwohl schon bewertet: Noten mit dem neuen Aufbau neu berechnen
     const neuRechnen = rasterGesperrt && teilnoten && raster && JSON.stringify(raster) !== JSON.stringify(leistung?.raster)
     if (leistung && neuRechnen) { store.aendern(leistung, { ...daten, raster: leistung.raster }); gewichtungAnwenden(leistung.id, 0, raster) }
-    else if (leistung) store.aendern(leistung, daten)
+    else if (leistung) {
+      store.aendern(leistung, daten)
+      if (JSON.stringify(daten.peer) !== JSON.stringify(leistung.peer)) teamsNeuRechnen(leistung.id)
+    }
     else store.anlegen<Leistung>({ typ: 'leistung', lerngruppeId: lg.id, quelle: '', ...daten })
     if (art === 'punkte' && alsStandard) store.aendern(lg, { standardSchluessel: schluessel.map(({ abPunkte: _, ...x }) => x), standardRundung: rundung })
     schliessen()
@@ -237,7 +248,7 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art:
       </Gruppe>
       <Gruppe unter={art === 'help' ? 'Könnensnachweise auf Niveau A (4), B (3) oder C (2), Zusätze wie Heft oder Übungsplattform verbessern schrittweise (4 → 4+ → 3- → 3), höchstens um eine Notenstufe. Die App zählt die Versuche.' : teilnoten && art === 'raster' ? 'Sprache klickst du im IQB-Raster an, die Teilnoten für den Inhalt trägst du direkt ein. Daraus ergibt sich die Note.' : art === 'raster' ? 'Du klickst je Schüler die Stufen der Kriterien an, die Note ergibt sich aus dem gewichteten Raster.' : art === 'punkte' ? 'Du trägst je Schüler die erreichten Punkte ein, die Note ergibt sich aus dem Notenschlüssel.'
         : 'Gewicht 2 zählt doppelt so viel wie Gewicht 1 in derselben Kategorie; 0,5 halb so viel. Beliebige Werte möglich.'}>
-        {!teilnoten && <div style={{ padding: 10 }}><Segment breit werte={[['note', 'Note'], ['punkte', 'Punkte'], ['raster', 'Raster'], ...(regeln.skala === 'note1bis6' || art === 'help' ? [['help', 'HeLP-Plan'] as [Leistungsart, string]] : [])]} wert={art} setze={setArt} /></div>}
+        {!teilnoten && !ausTeams && <div style={{ padding: 10 }}><Segment breit werte={[['note', 'Note'], ['punkte', 'Punkte'], ['raster', 'Raster'], ...(regeln.skala === 'note1bis6' || art === 'help' ? [['help', 'HeLP-Plan'] as [Leistungsart, string]] : [])]} wert={art} setze={setArt} /></div>}
         {art === 'raster' && !teilnoten && (
           <Zeile label="Bewertungsraster">
             <select value={raster ? rasterListe.find((v) => v.name === raster.name)?.id ?? '_' : ''} disabled={rasterGesperrt}
@@ -253,6 +264,7 @@ export function LeistungFormular({ lg, hj, leistung, geplant: geplantStart, art:
         {art === 'punkte' && <Zeile label="Gesamtpunkte"><ZahlFeld wert={maxPunkte} setze={setMaxPunkte} platzhalter="z. B. 48" /></Zeile>}
         <Zeile label="Gewicht in der Kategorie"><ZahlFeld wert={gewicht} setze={setGewicht} platzhalter="1" /></Zeile>
       </Gruppe>
+      {peerMoeglich && <PeerEinstellung peer={peer} setze={setPeer} mitRaster={art === 'raster'} ausGesperrt={ausTeams} basisGesperrt={!!leistung?.peer && teams.some((t) => Object.values(t.peer ?? {}).some((p) => p != null))} />}
       {teilnoten && <KursarbeitAufbau r={raster} setze={setRaster} fach={lg.fach} mss={regeln.skala === 'punkte15'} fest={rasterGesperrt} />}
       {art === 'raster' && raster && !leistung?.raster && !teilnoten && (
         <details className="raster-info"><summary>Gewichtung anpassen<div className="sehrklein">{gewichtungText(raster)}</div></summary><GewichteFelder r={raster} setze={setRaster} /></details>

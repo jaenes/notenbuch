@@ -252,17 +252,17 @@ export function RasterErgebnis({ titel, note, skala, zeilen, zuruecksetzen }: {
 }
 
 /** Kompatibel zur bisherigen Schnittstelle: Tabelle + Ergebnis */
-export function RasterBewertung(props: Parameters<typeof RasterTabelle>[0] & { ergebnis?: boolean; regeln?: Rechenregeln }) {
+export function RasterBewertung(props: Parameters<typeof RasterTabelle>[0] & { ergebnis?: boolean; regeln?: Rechenregeln; /** Note samt Peer-Bewertung */ note?: number; zusatz?: string[] }) {
   const { r, skala, anzeige, ergebnis = true, regeln, setze } = props
   const w = anzeige?.wahl ?? props.wahl ?? []
-  const n = rasterNote(r, w, skala, anzeige?.punkte ?? props.punkte)
+  const n = props.note ?? rasterNote(r, w, skala, anzeige?.punkte ?? props.punkte)
   const offen = offeneKriterien(r, w)
   return (
     <>
       {ergebnis && <RasterErgebnis titel={skala === 'punkte15' ? 'Punkte' : 'Note'} note={n} skala={skala}
         zeilen={[offen ? `Noch ${offen} ${offen > 1 ? 'Kriterien' : 'Kriterium'} offen – werden herausgerechnet` : 'Alle Kriterien bewertet',
           ...(mitTeilnoten(r) ? teilnotenZeilen(r, w, anzeige?.punkte ?? props.punkte ?? [], skala) : []),
-          `Gewichteter Durchschnitt${skala === 'punkte15' ? '. In der gewählten Zelle die genaue Punktzahl antippen.' : '.'}`]}
+          `Gewichteter Durchschnitt${skala === 'punkte15' ? '. In der gewählten Zelle die genaue Punktzahl antippen.' : '.'}`, ...(props.zusatz ?? [])]}
         zuruecksetzen={props.setze && props.wahl?.some((x) => x != null) ? () => props.setze!([], []) : undefined} />}
       <RasterTabelle {...props} />
       <BandbreiteHinweis r={r} wahl={w} />
