@@ -7,7 +7,7 @@ import { Blatt, Gruppe, Note, Schalter, Segment, ZahlFeld, Zeile, useBlatt } fro
 import { anzeige, zahlText } from '../kern/notenformat'
 import { JE_KOPF, type PeerRegel } from '../kern/peer'
 import type { RasterTeam } from '../kern/raster'
-import { gruppennoteVon, peerStandVon } from '../daten/rasterbewertung'
+import { gruppennoteVon, peerStandVon, rechenwegVon } from '../daten/rasterbewertung'
 import { PeerZettelExport } from './pdfexport'
 
 export const PEER_STANDARD: PeerRegel = { basis: 'kopf', prozent: 100 }
@@ -64,9 +64,10 @@ export function PeerVerteilung({ l, lg, team, speichern }: { l: Leistung; lg: Le
       {st.gesamt != null && team.mitglieder.map((m) => {
         const s = q.get<Schueler>(m)
         const e = q.eintrag(l.id, m)
+        const weg = !fehlt.includes(m) && rechenwegVon(l, m, e, regeln.skala)
         return s && (
           <div key={m} className="zeile peer-zeile">
-            <div className="label">{s.vorname} {s.nachname}{fehlt.includes(m) && <div className="sehrklein">fehlt, bekommt keine Note aus dem Team</div>}</div>
+            <div className="label">{s.vorname} {s.nachname}{fehlt.includes(m) && <div className="sehrklein">fehlt, bekommt keine Note aus dem Team</div>}{weg && <div className="sehrklein">{weg.map((z) => <div key={z}>{z}</div>)}</div>}</div>
             <ZahlFeld className="feld peer-feld" wert={team.peer?.[m]} platzhalter={zahlText(st.soll)} setze={(p) => (p == null || p >= 0) && speichern({ peer: { ...team.peer, [m]: p } })} />
             <span className="peer-note">{e?.status === 'gewertet' ? <Note wert={q.wirksamerWert(e, l, lg)} regeln={regeln} markiert={e.ueberschreibung != null} /> : <span className="n-leer">–</span>}</span>
           </div>
@@ -112,7 +113,7 @@ export function PeerHilfe() {
             <li>Gerundet wird nur einmal am Ende: 10,45 ergibt 10 Punkte.</li>
             <li>Bei Noten von 1 bis 6 rechnet die App in MSS-Punkten und danach zurück (1 = 14, 2 = 11, 3 = 8, 4 = 5, 5 = 2, 6 = 0).</li>
             <li>Im Raster wirkt die Verteilung nur auf die Teamkriterien, nicht auf Einzelkriterien wie den Vortrag.</li>
-            <li>Mit „So stark zählt die Verteilung“ dämpfst du die Wirkung: Bei 50 % wirkt sie halb so stark.</li>
+            <li>Mit „So stark zählt die Verteilung“ dämpfst du die Wirkung. Beispiel bei 50 %: Gruppennote 10, Verteilung allein 5, zusammen 7,5, also 8 Punkte. Den Rechenweg siehst du im Team und im Eintrag.</li>
             <li>Wer gefehlt hat, gehört nicht ins Team. Sonst stimmt die Punktsumme nicht.</li>
           </ul></section>
         <section><h3>Du entscheidest</h3>

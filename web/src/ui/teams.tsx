@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { store, useDaten } from '../daten/store'
-import type { Leistung, Lerngruppe, Schueler } from '../daten/modell'
+import type { Eintrag, Leistung, Lerngruppe, Schueler } from '../daten/modell'
 import { Blatt, Gruppe, Note, NotenFeld, Schnellwahl, Zeile, bestaetigen, useBlatt } from './basis'
 import { RasterBewertung, RasterErgebnis, RasterTabelle } from './raster'
 import { PeerHilfeLink, PeerVerteilung } from './peer'
@@ -10,10 +10,13 @@ import { PeerZettelExport, RasterExport } from './pdfexport'
 import { hatRaster } from '../daten/notenblatt'
 import { GewichtungZeile, RasterGewichtungBlatt } from './rastergewichtung'
 import { anteile, ebeneVon, mitTeilnoten, offeneKriterien, rasterNote, type RasterTeam } from '../kern/raster'
-import { dezimal, zahlText } from '../kern/notenformat'
-import { neuesTeam, noteVon, peerStandVon, peerVon, rasterHinzufuegen, rasterListe, schuelerRasterSetzen, teamLoeschen, teamSpeichern, teamVon, wirksam } from '../daten/rasterbewertung'
+import { dezimal, zahlText, type Notenskala } from '../kern/notenformat'
+import { neuesTeam, noteVon, peerStandVon, peerVon, rechenwegVon, rasterHinzufuegen, rasterListe, schuelerRasterSetzen, teamLoeschen, teamSpeichern, teamVon, wirksam } from '../daten/rasterbewertung'
 
-const peerZeile = (p: ReturnType<typeof peerVon>) => (p ? [`Peer-Bewertung: ${zahlText(p.eigene)} Punkte, gleich verteilt wären es ${zahlText(p.soll)}. Wirkt auf die Teamkriterien.`] : [])
+const peerZeile = (l: Leistung, sid: string, e: Eintrag | undefined, skala: Notenskala) => {
+  const p = peerVon(l, sid, skala)
+  return p ? [`Peer-Bewertung: ${zahlText(p.eigene)} Punkte, gleich verteilt wären es ${zahlText(p.soll)}.`, ...(rechenwegVon(l, sid, e, skala) ?? [])] : []
+}
 
 /** Rasterauswahl: Raster der Spalte oder ein weiteres aus den Vorlagen */
 function RasterWahlFeld({ l, nr, setze, gesperrt }: { l: Leistung; nr: number; setze: (nr: number) => void; gesperrt?: boolean }) {
@@ -68,7 +71,7 @@ export function RasterEintrag({ l, lg, s, nachtermin, fertig }: { l: Leistung; l
         </Zeile>}
       </Gruppe>
       <RasterBewertung r={w.r} wahl={e?.rasterWahl ?? []} punkte={e?.rasterPunkte ?? []} skala={regeln.skala} regeln={regeln} anzeige={w}
-        note={noteVon(l, s.id, e, regeln.skala)} zusatz={peerZeile(peerVon(l, s.id, regeln.skala))}
+        note={noteVon(l, s.id, e, regeln.skala)} zusatz={peerZeile(l, s.id, e, regeln.skala)}
         setze={(wahl, punkte) => { schuelerRasterSetzen(l, lg, s.id, { wahl, punkte: regeln.skala === 'punkte15' ? punkte : teilnoten ? punkte.map((p, i) => (w.r.kriterien[i]?.frei ? p : null)) : [] }, extra); fertig() }} />
       <div className="raster-fuss">{w.team ? 'Einzelkriterien für diese Person anklicken. Teamwerte sind blass hinterlegt – ein Klick auf eine andere Stufe bewertet sie für diese Person abweichend.' : 'Pro Zeile die zutreffende Stufe anklicken. Erneuter Klick nimmt die Wahl zurück.'}</div>
     </>
@@ -154,7 +157,7 @@ function RasterTeamBlatt({ leistungId, teamId }: { leistungId: string; teamId?: 
     const e = q.eintrag(l.id, sid)
     const w = wirksam(l, sid, e)
     const nur = (eb: 'gruppe' | 'einzeln') => rasterNote(r, w.wahl.map((x, i) => (ebeneVon(r.kriterien[i]) === eb ? x : null)), skala, w.punkte)
-    return { e, w, note: e && e.status !== 'gewertet' ? undefined : noteVon(l, sid, e, skala), peer: peerVon(l, sid, skala), offen: offeneKriterien(r, w.wahl),
+    return { e, w, note: e && e.status !== 'gewertet' ? undefined : noteVon(l, sid, e, skala), offen: offeneKriterien(r, w.wahl),
       abw: w.art.filter((x) => x === 'abweichend').length, nG: nur('gruppe'), nE: nur('einzeln') }
   }
   const nt = (n?: number) => (n == null ? '–' : skala === 'punkte15' ? String(Math.round(n)) : n.toFixed(2).replace('.', ','))
@@ -207,7 +210,7 @@ function RasterTeamBlatt({ leistungId, teamId }: { leistungId: string; teamId?: 
           : <>
             <RasterErgebnis titel={`${skala === 'punkte15' ? 'Punkte' : 'Note'} für ${sAktiv.vorname} ${sAktiv.nachname}`} note={pAktiv.note} skala={skala}
               zeilen={[pAktiv.offen ? `Noch ${pAktiv.offen} ${pAktiv.offen > 1 ? 'Kriterien' : 'Kriterium'} offen` : 'Alle Kriterien bewertet',
-                `Teamkriterien ${dezimal(anteilTeam, 0)} %: ${nt(pAktiv.nG)} · Einzelkriterien ${dezimal(100 - anteilTeam, 0)} %: ${nt(pAktiv.nE)}.`, ...peerZeile(pAktiv.peer)]}
+                `Teamkriterien ${dezimal(anteilTeam, 0)} %: ${nt(pAktiv.nG)} · Einzelkriterien ${dezimal(100 - anteilTeam, 0)} %: ${nt(pAktiv.nE)}.`, ...peerZeile(l, aktiv, pAktiv.e, skala)]}
               zuruecksetzen={pAktiv.e?.rasterWahl?.some((x) => x != null) ? () => schuelerRasterSetzen(l, lg, aktiv, { wahl: [], punkte: [] }) : undefined} />
             <RasterTabelle r={r} wahl={pAktiv.e?.rasterWahl ?? []} punkte={pAktiv.e?.rasterPunkte ?? []} skala={skala} anzeige={pAktiv.w}
               setze={(wahl, punkte) => schuelerRasterSetzen(l, lg, aktiv, { wahl, punkte })} />
@@ -231,11 +234,13 @@ export function TeamNote({ l, lg, s }: { l: Leistung; lg: Lerngruppe; s: Schuele
   const regeln = q.regeln(lg)
   const team = teamVon(l, s.id)!
   const p = peerVon(l, s.id, regeln.skala)
+  const weg = rechenwegVon(l, s.id, q.eintrag(l.id, s.id), regeln.skala)
   return (
     <Gruppe titel="Note aus dem Team" unter="Gruppennote und Peer-Punkte änderst du im Team. Nur diese eine Note änderst du unten mit „Note von Hand überschreiben“.">
       <Zeile label="Team"><button className="link" onClick={() => oeffnen(<TeamBlatt leistungId={l.id} teamId={team.id} />)}>👥 {team.name} ›</button></Zeile>
       <Zeile label="Gruppennote"><Note wert={team.gruppennote} regeln={regeln} /></Zeile>
       <Zeile label="Peer-Punkte"><span className="klein">{p ? `${zahlText(p.eigene)} (gleich verteilt wären es ${zahlText(p.soll)})` : 'noch nicht vollständig verteilt'}</span></Zeile>
+      {weg && <div className="zeile peer-weg"><div className="label">Rechenweg</div><div className="klein">{weg.map((z) => <div key={z}>{z}</div>)}</div></div>}
       <Zeile label="Einzelnote"><Note wert={noteVon(l, s.id, q.eintrag(l.id, s.id), regeln.skala)} regeln={regeln} /></Zeile>
     </Gruppe>
   )

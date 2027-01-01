@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ausPunkten, inPunkte, peerStand, peerWert, type PeerRegel } from '../src/kern/peer'
+import { ausPunkten, inPunkte, peerRechenweg, peerStand, peerWert, type PeerRegel } from '../src/kern/peer'
 import { noteVon } from '../src/daten/rasterbewertung'
 import type { Eintrag, Leistung } from '../src/daten/modell'
 
@@ -46,5 +46,12 @@ describe('Peer-Bewertung', () => {
     const e = (w: number) => ({ rasterWahl: [null, 2], rasterPunkte: [null, w] }) as unknown as Eintrag
     expect([noteVon(l, 'a', e(8), 'punkte15'), noteVon(l, 'b', e(8), 'punkte15'), noteVon(l, 'c', e(8), 'punkte15')]).toEqual([12, 9, 7]) // (15+8)/2, (10+8)/2, (5+8)/2
     expect(noteVon({ ...l, peer: undefined }, 'a', e(8), 'punkte15')).toBe(9)
+  })
+  it('zeigt den Rechenweg', () => {
+    expect(peerRechenweg(10, 10, 20, { ...kopf, prozent: 50 }, 'punkte15', true)).toEqual(['Verteilung allein: 10 × 10 ÷ 20 = 5', '50 % Verteilung, 50 % Gruppennote: 7,5', 'Gerundet: 8'])
+    expect(peerRechenweg(11, 19, 20, kopf, 'punkte15', true)).toEqual(['Verteilung allein: 11 × 19 ÷ 20 = 10,45', 'Gerundet: 10'])
+    expect(peerRechenweg(10, 14, 10, note, 'punkte15', true)).toEqual(['Verteilung allein: 14'])
+    expect(peerRechenweg(12, 40, 20, kopf, 'punkte15', true)).toEqual(['Verteilung allein: 12 × 40 ÷ 20 = 24', 'Ergibt 15 (mehr geht nicht)'])
+    expect(peerRechenweg(2, 23, 20, kopf, 'note1bis6', true)).toEqual(['Gruppennote: Note 2 = 11 Punkte', 'Verteilung allein: 11 × 23 ÷ 20 = 12,65', 'Ergibt Note 1,45'])
   })
 })

@@ -804,3 +804,5 @@ table.noten thead tr.band-zeile + tr th { top: 64px; }
 .peer-hilfe ol, .peer-hilfe ul { margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.45; }
 .peer-hilfe li + li { margin-top: 4px; }
 .peer-hilfe table.liste { margin-top: 8px; }
+.zeile.peer-weg { align-items: flex-start; }
+.zeile.peer-weg .klein { text-align: right; line-height: 1.5; }

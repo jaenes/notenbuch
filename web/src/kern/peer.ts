@@ -1,7 +1,7 @@
 // Peer-Bewertung: Die Gruppe verteilt Punkte unter sich, daraus wird aus der Gruppennote die Einzelnote.
 // Gerechnet wird immer in MSS-Punkten (0–15), bei Noten 1–6 wird umgerechnet.
 
-import type { Notenskala } from './notenformat'
+import { zahlText, type Notenskala } from './notenformat'
 
 export interface PeerRegel {
   /** kopf = 20 Punkte je Mitglied, vor der Note verteilt; note = Gruppennote × Mitglieder, danach verteilt */
@@ -47,4 +47,26 @@ export function peerWert(gruppenwert: number, eigene: number, soll: number, rege
   const neu = ausPunkten(klemme(g + (regel.prozent / 100) * (ziel - g), 0, 15), skala)
   // Besser als 1 geht nicht, außer die Gruppe hat schon eine 1+
   return skala === 'punkte15' ? neu : Math.max(neu, Math.min(1, gruppenwert))
+}
+
+/** Rechenweg in Worten. ganz = das Ergebnis ist die fertige Note (sonst nur der Teil aus den Teamkriterien) */
+export function peerRechenweg(gruppenwert: number, eigene: number, soll: number, regel: PeerRegel, skala: Notenskala, ganz: boolean): string[] {
+  const mss = skala === 'punkte15'
+  const z = (x: number) => zahlText(Math.round(x * 100 + EPS) / 100)
+  const g = inPunkte(gruppenwert, skala)
+  const gName = ganz ? 'Gruppennote' : 'Teamkriterien'
+  const ziel = regel.basis === 'kopf' ? (g * eigene) / JE_KOPF : g + eigene - soll
+  const a = regel.prozent / 100
+  const roh = g + a * (ziel - g)
+  const wert = peerWert(gruppenwert, eigene, soll, regel, skala)
+  const zeilen: string[] = []
+  if (!mss) zeilen.push(`${gName}: Note ${z(gruppenwert)} = ${z(g)} Punkte`)
+  zeilen.push(`Verteilung allein: ${regel.basis === 'kopf' ? `${z(g)} × ${z(eigene)} ÷ ${JE_KOPF} = ${z(ziel)}` : Math.abs(g - soll) < EPS ? z(ziel) : `${z(g)} + ${z(eigene)} − ${z(soll)} = ${z(ziel)}`}`)
+  if (regel.prozent < 100) zeilen.push(`${z(regel.prozent)} % Verteilung, ${z(100 - regel.prozent)} % ${gName}: ${z(roh)}`)
+  const grenze = roh > 15 + EPS ? ' (mehr geht nicht)' : roh < -EPS ? ' (weniger geht nicht)' : ''
+  if (!mss) zeilen.push(`Ergibt Note ${z(wert)}${grenze || (wert > ausPunkten(klemme(roh, 0, 15), skala) + EPS ? ' (besser geht nicht)' : '')}`)
+  else if (grenze) zeilen.push(`Ergibt ${z(wert)}${grenze}`)
+  if (mss && ganz && Math.abs(wert - Math.round(wert)) > EPS) zeilen.push(`Gerundet: ${Math.round(wert + EPS)}`)
+  if (!ganz) zeilen.push('Dazu kommen die Einzelkriterien')
+  return zeilen
 }

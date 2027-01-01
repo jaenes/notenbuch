@@ -5,7 +5,7 @@ import type { Abfragen } from './abfragen'
 import type { Eintrag, Leistung, Lerngruppe } from './modell'
 import { neueId } from './modell'
 import { ebeneVon, gerundet, mitGruppenwert, mitTeilnoten, rasterNote, wirksameWahl, type RasterDef, type RasterTeam, type RasterWahl } from '../kern/raster'
-import { peerStand, peerWert, type PeerRegel } from '../kern/peer'
+import { peerRechenweg, peerStand, peerWert, type PeerRegel } from '../kern/peer'
 import type { Notenskala } from '../kern/notenformat'
 import { eintragSetzen } from '../ui/eintrag'
 
@@ -51,6 +51,21 @@ export function noteVon(l: Leistung, schuelerId: string, e: Eintrag | undefined,
   }
   const w = wirksam(l, schuelerId, e)
   return mitPeer && !mitTeilnoten(w.r) ? mitGruppenwert(w.r, w.wahl, skala, w.punkte, mitPeer) : rasterNote(w.r, w.wahl, skala, w.punkte)
+}
+
+/** Wie aus Gruppennote und Peer-Punkten die Einzelnote wird; undefined, solange die Verteilung nicht gilt */
+export function rechenwegVon(l: Leistung, schuelerId: string, e: Eintrag | undefined, skala: Notenskala): string[] | undefined {
+  const p = peerVon(l, schuelerId, skala)
+  if (!p || (l.art === 'note' && e?.nachtermin)) return undefined
+  let g = l.art === 'note' ? teamVon(l, schuelerId)?.gruppennote : undefined
+  let ganz = true
+  if (l.art !== 'note') {
+    const w = wirksam(l, schuelerId, e)
+    if (mitTeilnoten(w.r)) return undefined
+    mitGruppenwert(w.r, w.wahl, skala, w.punkte, (x) => (g = x))
+    ganz = !w.r.kriterien.some((k, i) => ebeneVon(k) === 'einzeln' && k.gewicht > 0 && w.wahl[i] != null)
+  }
+  return g == null ? undefined : peerRechenweg(g, p.eigene, p.soll, p.regel, skala, ganz)
 }
 
 /** Eigene Auswahl eines Schülers setzen und Note neu berechnen */
