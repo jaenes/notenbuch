@@ -44,7 +44,7 @@ export const FESTE_VORLAGEN: Vorlage[] = [
   },
   {
     // 15 und 14 Punkte sind beide eine glatte 1
-    id: 'fest-gym-unter', name: 'Allgemein gymnasial (Unterstufe)', skala: 'note1bis6', rundung: 'halbAuf', fest: true,
+    id: 'fest-gym-unter', name: 'Allgemein gymnasial (Unter- und Mittelstufe)', skala: 'note1bis6', rundung: 'halbAuf', fest: true,
     stufen: st([['1', 94], ['1-', 90], ['2+', 85], ['2', 80], ['2-', 75], ['3+', 70], ['3', 65], ['3-', 60],
       ['4+', 55], ['4', 50], ['4-', 45], ['5+', 38], ['5', 29], ['5-', 21], ['6', 0]]),
   },
