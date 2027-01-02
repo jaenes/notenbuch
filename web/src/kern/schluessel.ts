@@ -13,13 +13,15 @@ export interface Stufe {
  * Wie aus dem Prozentsatz die Punktgrenze wird:
  * exakt – keine Rundung (42,5 von 50 = genau 85 %)
  * halb  – auf den nächsten halben Punkt (bei Gleichstand die niedrigere Grenze, zugunsten der Schüler)
+ * halbAuf – auf den nächsten halben Punkt, bei Gleichstand die höhere Grenze (kaufmännisch)
  * ganz  – auf den nächsten ganzen Punkt (ebenso)
  */
-export type Rundung = 'exakt' | 'halb' | 'ganz'
+export type Rundung = 'exakt' | 'halb' | 'halbAuf' | 'ganz'
 
 export const RUNDUNG_NAME: Record<Rundung, string> = {
   exakt: 'exakt (keine Rundung)',
   halb: 'auf halbe Punkte',
+  halbAuf: 'auf halbe Punkte, genau in der Mitte aufgerundet',
   ganz: 'auf ganze Punkte',
 }
 
@@ -31,6 +33,7 @@ export function grenzePunkte(stufe: Stufe, gesamt: number, rundung: Rundung = 'e
   if (stufe.abPunkte != null) return stufe.abPunkte
   const exakt = rechnerischeGrenze(stufe, gesamt)
   if (rundung === 'exakt') return exakt
+  if (rundung === 'halbAuf') return Math.floor(exakt / 0.5 + 0.5 + EPSILON) * 0.5
   const schritt = rundung === 'halb' ? 0.5 : 1
   return Math.max(0, Math.ceil(exakt / schritt - 0.5 - EPSILON) * schritt)
 }
