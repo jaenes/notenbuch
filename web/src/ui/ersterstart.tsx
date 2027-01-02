@@ -14,7 +14,7 @@ function HinweisText() {
   return (
     <div className="erst-text">
       <section><h3>🔒 Verschlüsselung</h3>
-        <p>Beim Synchronisieren und in Sicherungsdateien sind deine Daten verschlüsselt, mit einem Passwort, das nur du kennst. Auf dem Gerät selbst und in PDFs sind sie nicht extra verschlüsselt. Schütze dein Gerät deshalb mit einer Sperre.</p></section>
+        <p>Deine Daten bleiben auf diesem Gerät, solange du kein Konto für den Sync anlegst. Mit Sync gehen sie über einen Server von Supabase in Deutschland. Beim Synchronisieren und in Sicherungsdateien sind deine Daten verschlüsselt, mit einem Passwort, das nur du kennst. Auf dem Gerät selbst und in PDFs sind sie nicht extra verschlüsselt. Schütze dein Gerät deshalb mit einer Sperre.</p></section>
       <section><h3>👤 Deine Verantwortung</h3>
         <p>Als Lehrkraft bist du selbst dafür verantwortlich, ob und wie du Schülerdaten digital verarbeitest. Informiere dich vorher, welche Regeln für dich gelten, zum Beispiel bei deiner Schulleitung oder den Datenschutzbeauftragten deiner Schule.</p></section>
       <section><h3>🎁 Kostenlos und freiwillig</h3>

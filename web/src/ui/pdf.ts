@@ -198,6 +198,11 @@ function rasterZeichnen(doc: jsPDF, b: Rasterblatt, skala: Notenskala, farbe: st
   }
   y = Math.max(y, 68) + 12
 
+  // Fußnoten mit den Quellen: Platz dafür auf jeder Seite freihalten
+  doc.setFont('Inter', 'normal'); doc.setFontSize(6.5)
+  const noten: string[] = b.quellen.flatMap((q) => doc.splitTextToSize(q, innen) as string[])
+  const unten = noten.length ? noten.length * 8 + 8 : 0
+
   const kritB = 122, stufeB = (innen - kritB) / 6
   type RB = Rasterblatt['bereiche'][number]
   const zeilen = b.bereiche.flatMap((x): { bereich?: RB; k?: RB['kriterien'][number] }[] => [{ bereich: x }, ...x.kriterien.map((k) => ({ k }))])
@@ -206,7 +211,7 @@ function rasterZeichnen(doc: jsPDF, b: Rasterblatt, skala: Notenskala, farbe: st
     return z?.k && d.column.index > 0 && z.k.gewaehlt === d.column.index - 1
   }
   autoTable(doc, {
-    startY: y, margin: { left: RAND, right: RAND, top: 34, bottom: 40 }, theme: 'plain', rowPageBreak: 'avoid', tableWidth: innen,
+    startY: y, margin: { left: RAND, right: RAND, top: 34, bottom: 40 + unten }, theme: 'plain', rowPageBreak: 'avoid', tableWidth: innen,
     styles: { font: 'Inter', fontSize: gr, textColor: GRAU, cellPadding: { top: gr * 0.5, bottom: gr * 0.5, left: 5, right: 5 }, lineColor: LINIE, lineWidth: 0.5, valign: 'top' },
     columnStyles: { 0: { cellWidth: kritB, textColor: TEXT }, ...Object.fromEntries(b.stufen.map((_, j) => [j + 1, { cellWidth: stufeB }])) },
     head: [[{ content: 'Kriterium', styles: { textColor: TEXT } }, ...b.stufen.map((st, j) => ({ content: `${st.name}\n${st.wert}`, styles: { fillColor: hex(STUFEN_FARBE[j]), textColor: hex(STUFEN_TEXT[j]) } }))]],
@@ -227,14 +232,21 @@ function rasterZeichnen(doc: jsPDF, b: Rasterblatt, skala: Notenskala, farbe: st
   const absatz = (t: string, titel?: string) => {
     doc.setFont('Inter', 'normal'); doc.setFontSize(9)
     const z: string[] = doc.splitTextToSize(t, innen)
-    if (y + (titel ? 13 : 0) + Math.min(z.length, 3) * 11.5 > hoehe - 36) { doc.addPage(); y = 44 }
+    if (y + (titel ? 13 : 0) + Math.min(z.length, 3) * 11.5 > hoehe - 36 - unten) { doc.addPage(); y = 44 }
     if (titel) { text(doc, titel, RAND, y, 9.5, { fett: true }); y += 13 }
-    for (const s of z) { if (y > hoehe - 36) { doc.addPage(); y = 44 } text(doc, s, RAND, y, 9, titel ? {} : { farbe: GRAU }); y += 11.5 }
+    for (const s of z) { if (y > hoehe - 36 - unten) { doc.addPage(); y = 44 } text(doc, s, RAND, y, 9, titel ? {} : { farbe: GRAU }); y += 11.5 }
     y += 6
   }
   if (b.kommentar) absatz(b.kommentar, 'Kommentar')
   for (const h of b.hinweise) absatz(h)
-  fuss(doc, start, doc.getNumberOfPages(), `${b.name} · ${b.leistung} · ${b.untertitel}`)
+  const ende = doc.getNumberOfPages()
+  for (let p = start; noten.length && p <= ende; p++) {
+    doc.setPage(p)
+    const oben = hoehe - 34 - noten.length * 8
+    doc.setDrawColor(...LINIE); doc.setLineWidth(0.5); doc.line(RAND, oben - 8, RAND + 120, oben - 8)
+    noten.forEach((z, i) => text(doc, z, RAND, oben + i * 8, 6.5, { farbe: GRAU }))
+  }
+  fuss(doc, start, ende, `${b.name} · ${b.leistung} · ${b.untertitel}`)
   return doc.getNumberOfPages() - start + 1
 }
 

@@ -130,3 +130,21 @@ export function teilAendern(r: RasterDef, id: string, x: Partial<Pick<InhaltTeil
   const neu = t.art ? teilKriterien(t.id, t.name, t.art, t.gewicht) : [{ ...neueTeilnote(t.name, t.gewicht), id: t.id }]
   return { ...r, kriterien: r.kriterien.flatMap((k, i) => (i === alt.stellen[0] ? neu : alt.stellen.includes(i) ? [] : [k])) }
 }
+
+// ---------- Quellenangaben ----------
+
+export interface Quelle { /** Fußnotenzeichen */ zeichen: string; text: string; url: string; /** Bereiche, an denen das Zeichen steht */ bereiche: string[] }
+
+const quelle = (was: string, url: string) => ({
+  text: `Kriterien nach: Institut zur Qualitätsentwicklung im Bildungswesen (IQB), Gemeinsame Abituraufgabenpools der Länder, Aufgaben für die Fächer Englisch und Französisch, Hinweise zur Bewertung der ${was} Leistung, Stand 08.11.2021. Stufentexte gekürzt und umformuliert.`, url,
+})
+
+/** Quellen der Kriterien, die nach IQB gebaut sind, auch in angepassten Fassungen */
+export function rasterQuellen(r: RasterDef): Quelle[] {
+  const bereiche = (passt: (k: RasterKriterium) => boolean) => [...new Set(r.kriterien.filter(passt).map((k) => k.bereich))]
+  const sprache = bereiche((k) => k.id.startsWith('iqb-')), inhalt = bereiche((k) => !!k.teil)
+  return [
+    ...(sprache.length ? [{ ...quelle('sprachlichen', IQB_URL), bereiche: sprache }] : []),
+    ...(inhalt.length ? [{ ...quelle('inhaltlichen', IQB_INHALT_URL), bereiche: inhalt }] : []),
+  ].map((q, i) => ({ ...q, zeichen: '¹²'[i] }))
+}

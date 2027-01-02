@@ -9,6 +9,7 @@ import { statusKurz, zaehlt } from '../kern/rechner'
 import { notenspiegel } from '../kern/notenspiegel'
 import { zusaetzeVon, type HelpErgebnis } from '../kern/help'
 import { JE_KOPF } from '../kern/peer'
+import { rasterQuellen } from '../kern/kursarbeit'
 import { STUFEN, anteile, kurzTitel, mitTeilnoten, teilWert, teilnotenGesamt, offeneKriterien, punkteMitte, type RasterDef, type RasterTeam } from '../kern/raster'
 
 /** Emojis und andere Zeichen entfernen, die die PDF-Schrift nicht hat */
@@ -162,6 +163,8 @@ export interface Rasterblatt {
   hinweise: string[]
   kommentar: string
   stufen: { name: string; wert: string }[]
+  /** Fußnoten, stehen auf jeder Seite */
+  quellen: string[]
   bereiche: { name: string; anteil: string; kriterien: { titel: string; anteil: string; stufen: string[]; gewaehlt: number | null; punkte: string }[] }[]
 }
 
@@ -176,6 +179,7 @@ export function rasterblatt(q: Abfragen, lg: Lerngruppe, l: Leistung, s: Schuele
   const w = wirksam(l, s.id, e)
   const r: RasterDef = w.r
   const a = anteile(r)
+  const quellen = rasterQuellen(r)
   const mss = lg.skala === 'punkte15'
   const regeln = q.regeln(lg)
   const berechnet = noteVon(l, s.id, e, lg.skala)
@@ -196,6 +200,7 @@ export function rasterblatt(q: Abfragen, lg: Lerngruppe, l: Leistung, s: Schuele
     note: o.note ? { ...druckNote(q, l, lg, e) } : undefined,
     hinweise, kommentar: o.kommentar ? druckbar(e?.kommentar ?? '') : '',
     stufen: STUFEN.map((st) => ({ name: st.name, wert: !mss ? `Note ${st.nr}` : st.punkte[0] ? `${st.punkte[0]}–${st.punkte[1]} Punkte` : '0 Punkte' })),
+    quellen: quellen.map((x) => `${x.zeichen} ${x.text} ${x.url}`),
     bereiche: r.bereiche.flatMap((b, bi) => {
       const zeile = (i: number) => {
         const k = r.kriterien[i]
@@ -209,7 +214,7 @@ export function rasterblatt(q: Abfragen, lg: Lerngruppe, l: Leistung, s: Schuele
       if (!stellen.length) return []
       const teilIds = [...new Set(stellen.flatMap((i) => r.kriterien[i].teil?.id ?? []))]
       return [{
-      name: druckbar(b.name), anteil: `${zahlText(b.prozent)} %${o.note && teile?.[bi]?.wert != null ? `, Teilnote ${dezimal(teile[bi].wert!, 2)}` : ''}`,
+      name: druckbar(b.name) + quellen.filter((x) => x.bereiche.includes(b.id)).map((x) => x.zeichen).join(''), anteil: `${zahlText(b.prozent)} %${o.note && teile?.[bi]?.wert != null ? `, Teilnote ${dezimal(teile[bi].wert!, 2)}` : ''}`,
       kriterien: stellen.filter((i) => !r.kriterien[i].teil).map(zeile),
       }, ...teilIds.map((id) => {
         const ks = stellen.filter((i) => r.kriterien[i].teil?.id === id)

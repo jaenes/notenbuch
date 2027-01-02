@@ -2,8 +2,9 @@
 
 import type { RasterDef, RasterWahl } from '../kern/raster'
 import { anteile, bereichProzentSetzen, stufeVon, teilnotenGesamt } from '../kern/raster'
-import { IQB_INHALT_URL, IQB_URL, artAusName, bandbreiteHinweise, inhaltArten, inhaltTeile, inhaltVorschlaege, neueTeilnote, teilAendern, teilnotenFehler, type InhaltArt } from '../kern/kursarbeit'
+import { artAusName, bandbreiteHinweise, inhaltArten, inhaltTeile, inhaltVorschlaege, neueTeilnote, teilAendern, teilnotenFehler, type InhaltArt } from '../kern/kursarbeit'
 import { dezimal, zahlText, type Rechenregeln } from '../kern/notenformat'
+import { RasterQuellen } from './raster'
 import { Gruppe, NotenFeld, Schalter, ZahlFeld, Zeile } from './basis'
 
 /** Aufbau festlegen: Verhältnis Sprache : Inhalt und die Teilnoten des Inhalts. fest = es gibt schon Bewertungen. */
@@ -14,7 +15,7 @@ export function KursarbeitAufbau({ r, setze, fach, mss, fest }: { r: RasterDef; 
   const passend = teile.filter((t) => !t.art && artAusName(t.name))
   return (
     <>
-      <Gruppe titel="Aufbau der Kursarbeit" unter={<>Die Sprache bewertest du mit dem <a href={IQB_URL} target="_blank" rel="noreferrer">IQB-Raster</a> (Lexik, Grammatik und Textgestaltung zählen gleich viel). RLP gibt fürs Abitur 60 : 40 vor.</>}>
+      <Gruppe titel="Aufbau der Kursarbeit" unter={<>Die Sprache bewertest du mit dem IQB-Raster (Lexik, Grammatik und Textgestaltung zählen gleich viel). RLP gibt fürs Abitur 60 : 40 vor.</>}>
         {r.bereiche.map((b, i) => <Zeile key={b.id} label={b.name}><ZahlFeld wert={b.prozent} setze={(p) => setze(bereichProzentSetzen(r, i, p ?? 0))} /><span className="klein">%</span></Zeile>)}
         {mss && <Schalter label={<>Sperrklausel<div className="sehrklein">0 Punkte in Sprache oder Inhalt: höchstens 3 Punkte</div></>} wert={!!r.sperrklausel} setze={(an) => setze({ ...r, sperrklausel: an })} />}
       </Gruppe>
@@ -42,7 +43,8 @@ export function KursarbeitAufbau({ r, setze, fach, mss, fest }: { r: RasterDef; 
         {!fest && passend.length > 0 && <Zeile><button className="link" onClick={() => setze(passend.reduce((x, t) => teilAendern(x, t.id, { art: artAusName(t.name) }), r))}>Passende Raster für {passend.map((t) => t.name).join(', ')} nehmen</button></Zeile>}
         <Zeile><button className="link" onClick={() => setze({ ...r, kriterien: [...r.kriterien, neueTeilnote('', teile[teile.length - 1]?.gewicht || 1)] })}>＋ Teilnote</button></Zeile>
       </Gruppe>
-      {!fest && <div className="rg-hinweis">Mit Raster klickst du je Kriterium eine Stufe an, die App rechnet daraus die Teilnote. Die Kriterien folgen den <a href={IQB_INHALT_URL} target="_blank" rel="noreferrer">Hinweisen des IQB zum Inhalt</a>, die Stufen stehen in kurzen eigenen Worten. Alle Kriterien einer Teilnote zählen gleich viel. Sobald es Bewertungen gibt, lässt sich das Raster nicht mehr wechseln.</div>}
+      {!fest && <div className="rg-hinweis">Mit Raster klickst du je Kriterium eine Stufe an, die App rechnet daraus die Teilnote. Die Kriterien folgen den Hinweisen des IQB. Alle Kriterien einer Teilnote zählen gleich viel. Sobald es Bewertungen gibt, lässt sich das Raster nicht mehr wechseln.</div>}
+      <RasterQuellen r={r} />
     </>
   )
 }

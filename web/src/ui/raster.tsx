@@ -4,7 +4,7 @@ import type { Rastervorlage } from '../daten/modell'
 import { Blatt, Gruppe, ZahlFeld, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
 import { zahlText, dezimal, type Notenskala, type Rechenregeln } from '../kern/notenformat'
 import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, ebeneVon, kurzTitel, teilWert, type Ebene, STUFEN, STUFEN_FARBE, STUFEN_TEXT, anteile, leeresRaster, mitTeilnoten, offeneKriterien, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
-import { IQB_SPRACHE, IQB_NAME, IQB_URL } from '../kern/kursarbeit'
+import { IQB_SPRACHE, IQB_NAME, IQB_URL, rasterQuellen } from '../kern/kursarbeit'
 import { BandbreiteHinweis, TeilnotenFelder, teilnotenZeilen } from './kursarbeit'
 import { METHODENBOX_URL, methodenboxRasterUebernehmen } from '../daten/methodenbox'
 
@@ -133,6 +133,7 @@ export function RasterEditor({ vorlage, neu, kopieVon }: { vorlage?: Rastervorla
         ))}
         <div className="zeile"><button className="link" onClick={() => { setR({ ...r, kriterien: [...r.kriterien, { id: neueKid(), titel: '', bereich: r.bereiche[r.bereiche.length - 1].id, gewicht: 1, stufen: ['', '', '', '', '', ''] }] }); setOffen(r.kriterien.length) }}>＋ Kriterium</button></div>
       </Gruppe>
+      <RasterQuellen r={r} />
       {vorlage && !kopieVon && (
         <Gruppe>
           <Zeile><button className="link" onClick={async () => {
@@ -150,6 +151,12 @@ export function RasterEditor({ vorlage, neu, kopieVon }: { vorlage?: Rastervorla
 /** Nur lesen: Tabelle wie in der Methodenbox */
 export function RasterAnsicht({ r, skala = 'note1bis6' }: { r: RasterDef; skala?: Notenskala }) {
   return <div style={{ margin: '14px 0' }}><RasterTabelle r={r} skala={skala} /></div>
+}
+
+/** Fußnoten mit den Quellen der Kriterien */
+export function RasterQuellen({ r }: { r: RasterDef }) {
+  const q = rasterQuellen(r)
+  return q.length ? <div className="raster-quellen">{q.map((x) => <div key={x.url}>{x.zeichen} {x.text} <a href={x.url} target="_blank" rel="noreferrer">Original ansehen</a></div>)}</div> : null
 }
 
 // ---------- Bewerten: Tabelle wie in der Methodenbox ----------
@@ -175,6 +182,7 @@ export function RasterTabelle({ r, wahl = [], punkte = [], skala, setze, anzeige
   const w = anzeige?.wahl ?? wahl
   const pk = anzeige?.punkte ?? punkte
   const teilnoten = mitTeilnoten(r)
+  const quellen = rasterQuellen(r)
   // Teilnoten haben keine Stufen: Beim Bewerten stehen sie in eigenen Feldern unter der Tabelle
   const bereiche = r.bereiche.filter((b) => r.kriterien.some((k) => k.bereich === b.id && !(setze && k.frei)))
   const klick = (i: number, j: number) => {
@@ -185,6 +193,7 @@ export function RasterTabelle({ r, wahl = [], punkte = [], skala, setze, anzeige
     setze(ww, p)
   }
   return (
+    <>
     <div className={'raster-wrap' + (setze ? ' bewerten' : '')}>
       <table className="raster">
         <thead>
@@ -196,7 +205,7 @@ export function RasterTabelle({ r, wahl = [], punkte = [], skala, setze, anzeige
         <tbody>
           {bereiche.map((b) => (
             <Fragment key={b.id}>
-              <tr className="bereich"><td colSpan={7}>{b.name} <span className="gewicht">({zahlText(b.prozent)} %)</span></td></tr>
+              <tr className="bereich"><td colSpan={7}>{b.name}{quellen.filter((x) => x.bereiche.includes(b.id)).map((x) => x.zeichen)} <span className="gewicht">({zahlText(b.prozent)} %)</span></td></tr>
               {r.kriterien.map((k, i) => {
                 if (k.bereich !== b.id || (setze && k.frei)) return null
                 if (k.frei) return <tr key={k.id}><td className="krit">{k.titel}<small>{a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht'}</small></td><td colSpan={6} className="leer-stufe">Teilnote, wird direkt eingetragen</td></tr>
@@ -240,6 +249,8 @@ export function RasterTabelle({ r, wahl = [], punkte = [], skala, setze, anzeige
         </tbody>
       </table>
     </div>
+    <RasterQuellen r={r} />
+    </>
   )
 }
 

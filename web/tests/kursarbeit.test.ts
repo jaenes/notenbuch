@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { IQB_SPRACHE, artAusName, bandbreiteHinweise, inhaltArten, inhaltTeile, teilAendern, kursarbeitRaster, teilnotenFehler } from '../src/kern/kursarbeit'
+import { IQB_SPRACHE, artAusName, bandbreiteHinweise, inhaltArten, inhaltTeile, rasterQuellen, teilAendern, kursarbeitRaster, teilnotenFehler } from '../src/kern/kursarbeit'
 import { anteile, gewichtEinheiten, gewichtSetzen, kurzTitel, mitTeilnoten, rasterNote, stufeVon, teilSpalten, teilWert, teilnotenGesamt, vollstaendig, type RasterDef } from '../src/kern/raster'
 
 const r = kursarbeitRaster('Englisch')
@@ -114,6 +114,12 @@ describe('Kursarbeit Sprache + Inhalt', () => {
       expect(e.map((y) => [y.titel, y.gewicht])).toEqual([['Summary', 1], ['Analysis', 1], ['Comment', 1]])
       expect(gewichtEinheiten(gewichtSetzen(x, e[0].stellen, 2), 'inhalt')[0].gewicht).toBe(2)
       expect(gewichtEinheiten(gewichtSetzen(gewichtSetzen(x, e[0].stellen, 0), e[0].stellen, 1), 'inhalt')[0].gewicht).toBe(1)
+    })
+    it('nennt die Quellen, auch nach dem Umbenennen von Kriterien', () => {
+      expect(rasterQuellen(r).map((q) => [q.zeichen, q.bereiche])).toEqual([['¹', ['sprache']]])
+      expect(rasterQuellen(mit(['verstehen'])).map((q) => [q.zeichen, q.bereiche, /inhaltlichen/.test(q.text)])).toEqual([['¹', ['sprache'], false], ['²', ['inhalt'], true]])
+      expect(rasterQuellen({ ...IQB_SPRACHE, name: 'Meins', kriterien: IQB_SPRACHE.kriterien.map((k) => ({ ...k, titel: 'X' })) })).toHaveLength(1)
+      expect(rasterQuellen({ name: 'A', bereiche: [], kriterien: [{ id: 'k1', titel: 'A', bereich: 'b', gewicht: 1, stufen: [] }] })).toEqual([])
     })
   })
 })

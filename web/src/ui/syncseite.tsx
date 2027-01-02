@@ -6,6 +6,7 @@ import { supabaseKonfig, supabaseKonfigSpeichern } from '../daten/supabase'
 import { store } from '../daten/store'
 import { entschluesseln, neuesSalz, schluesselAus, verschluesseln } from '../daten/krypto'
 import type { Datensatz } from '../daten/modell'
+import { SyncHinweis, VerschluesselungErklaert } from './synchinweis'
 
 export function SyncSeite({ zurueck }: { zurueck: boolean }) {
   const v = useVerbindung()
@@ -23,9 +24,11 @@ export function SyncSeite({ zurueck }: { zurueck: boolean }) {
               <button className="link" onClick={linkMeldungGelesen}>OK</button>
             </div>
           )}
+          {(!v.email || !v.entsperrt) && !v.wiederherstellen && <SyncHinweis />}
           {!v.konfiguriert ? <Einrichten /> : v.email && v.wiederherstellen ? <NeuesKontoPasswort email={v.email} /> : !v.email ? <Anmelden /> : !v.entsperrt ? <Entsperren email={v.email} /> : <Status />}
           <Sicherung />
-          <Gruppe titel="Datenschutz" unter="Deine Noten werden auf diesem Gerät mit deinem Notenbuch-Passwort verschlüsselt (AES-256), bevor sie zum Server gehen. Supabase (Server in Frankfurt) sieht nur unlesbare Daten. Ohne dieses Passwort kann niemand – auch du nicht – die Daten wiederherstellen.">
+          <Gruppe titel="Datenschutz" unter={v.email && v.entsperrt ? 'Sync ist an: Deine Daten werden verschlüsselt über einen Server von Supabase in Deutschland (Frankfurt am Main) übertragen und dort gespeichert.' : undefined}>
+            {v.email && v.entsperrt && <div className="zeile"><VerschluesselungErklaert /></div>}
             <Zeile label="Gespeichert auf diesem Gerät"><span className="klein">{store.alle().length} Datensätze</span></Zeile>
           </Gruppe>
         </div>

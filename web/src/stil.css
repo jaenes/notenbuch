@@ -814,3 +814,13 @@ table.noten thead tr.band-zeile + tr th { top: 64px; }
 table.raster .teil td { background: color-mix(in srgb, var(--flaeche2) 55%, var(--flaeche)); font-weight: 600; }
 table.raster .teil .gewicht { font-weight: 400; color: var(--text3); }
 table.raster .teil .teilnote { float: right; font-variant-numeric: tabular-nums; }
+.sync-hinweis { margin: 0 0 18px; padding: 16px 18px; border-radius: var(--radius); background: var(--flaeche); box-shadow: var(--schatten); border-left: 4px solid var(--akzent); }
+.sync-hinweis h3 { margin: 0 0 6px; font-size: 17px; }
+.sync-hinweis p, .sync-erklaert p { margin: 0 0 8px; font-size: 15px; line-height: 1.45; }
+.sync-erklaert summary { cursor: pointer; color: var(--akzent); font-size: 15px; padding: 4px 0; }
+.sync-erklaert ol { margin: 8px 0 12px; padding-left: 22px; font-size: 15px; line-height: 1.45; }
+.sync-erklaert li + li { margin-top: 6px; }
+.sync-erklaert p.sehrklein { font-size: 12.5px; margin-bottom: 0; }
+.zeile .sync-erklaert { flex: 1; }
+.raster-quellen { margin: 8px 14px 14px; font-size: 12px; line-height: 1.45; color: var(--text2); overflow-wrap: anywhere; }
+.raster-quellen a { color: inherit; }
