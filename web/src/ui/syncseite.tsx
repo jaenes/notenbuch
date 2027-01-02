@@ -111,19 +111,29 @@ function Entsperren({ email }: { email: string }) {
   const [pw2, setPw2] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
   const [laeuft, setLaeuft] = useState(false)
+  const [zeigen, setZeigen] = useState(false)
   const [erstes, setErstes] = useState<boolean | null>(null) // null = noch unbekannt
   useEffect(() => { void profilVorhanden().then((p) => setErstes(p == null ? null : !p)) }, [])
   const ok = pw.length >= 10 && (erstes ? pw2 === pw : true)
+  // Sagt, warum „Entsperren“ noch grau ist
+  const fehlt = 10 - pw.length
+  const grund = ok ? null
+    : !pw ? (erstes ? 'Denk dir ein neues Passwort mit mindestens 10 Zeichen aus, nicht das Konto-Passwort.' : null)
+    : fehlt > 0 ? `Noch ${fehlt} Zeichen: Das Notenbuch-Passwort hat mindestens 10.${erstes ? '' : ' Das kürzere Konto-Passwort passt hier nicht.'}`
+    : !pw2 ? 'Jetzt unten noch einmal dasselbe Passwort eingeben.'
+    : 'Die beiden Passwörter stimmen nicht überein.'
   return (
     <Gruppe titel={erstes ? 'Notenbuch-Passwort festlegen' : 'Notenbuch-Passwort eingeben'}
       unter={erstes
         ? `Angemeldet als ${email}. Dieses zweite Passwort verschlüsselt deine Noten. Du gibst es später auf jedem weiteren Gerät ein. Gut merken – es lässt sich nicht zurücksetzen!`
         : `Angemeldet als ${email}. Gib dasselbe Notenbuch-Passwort ein, das du auf deinem ersten Gerät festgelegt hast – nicht das Konto-Passwort. Falls Safari ein „starkes Passwort“ vorschlägt: ablehnen.`}>
-      <Zeile><input className="links" type="password" name="notenbuch-schluessel" autoComplete={erstes ? 'new-password' : 'off'} data-1p-ignore data-lpignore="true"
+      <Zeile><input className="links" type={zeigen ? 'text' : 'password'} name="notenbuch-schluessel" autoComplete={erstes ? 'new-password' : 'off'} data-1p-ignore data-lpignore="true"
         autoCapitalize="off" autoCorrect="off" spellCheck={false}
-        value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Notenbuch-Passwort (mind. 10 Zeichen)" /></Zeile>
-      {erstes && <Zeile><input className="links" type="password" name="notenbuch-schluessel-2" autoComplete="new-password" autoCapitalize="off" autoCorrect="off"
+        value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Notenbuch-Passwort (mind. 10 Zeichen)" />
+        <button type="button" className="link" onClick={() => setZeigen(!zeigen)} aria-label="Passwort anzeigen">{zeigen ? '🙈 verbergen' : '👁 anzeigen'}</button></Zeile>
+      {erstes && <Zeile><input className="links" type={zeigen ? 'text' : 'password'} name="notenbuch-schluessel-2" autoComplete="new-password" autoCapitalize="off" autoCorrect="off"
         value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="Wiederholen" /></Zeile>}
+      {grund && <div className="hinweis" role="status">{grund}</div>}
       {fehler && <div className="hinweis" style={{ color: 'var(--rot)' }}>{fehler}</div>}
       <Zeile>
         <button className="knopf primaer" disabled={laeuft || !ok} onClick={async () => {
@@ -137,7 +147,6 @@ function Entsperren({ email }: { email: string }) {
           }
           setLaeuft(false)
         }}>Entsperren</button>
-        {erstes && pw2 && pw2 !== pw && <span className="klein ungueltig">stimmt nicht überein</span>}
         <span style={{ flex: 1 }} />
         <button className="link" onClick={() => abmelden(false)}>Abmelden</button>
       </Zeile>
