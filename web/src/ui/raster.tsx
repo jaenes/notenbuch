@@ -3,7 +3,7 @@ import { store, useDaten } from '../daten/store'
 import type { Rastervorlage } from '../daten/modell'
 import { Blatt, Gruppe, ZahlFeld, Zeile, bestaetigen, useBlatt, zeigeHinweis } from './basis'
 import { zahlText, dezimal, type Notenskala, type Rechenregeln } from '../kern/notenformat'
-import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, ebeneVon, type Ebene, STUFEN, STUFEN_FARBE, STUFEN_TEXT, anteile, leeresRaster, mitTeilnoten, offeneKriterien, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
+import { RASTER_PROMPT, rasterAlsJson, rasterAusJson, ebeneVon, kurzTitel, teilWert, type Ebene, STUFEN, STUFEN_FARBE, STUFEN_TEXT, anteile, leeresRaster, mitTeilnoten, offeneKriterien, punkteMitte, rasterNote, type RasterDef, type RasterKriterium, type RasterWahl } from '../kern/raster'
 import { IQB_SPRACHE, IQB_NAME, IQB_URL } from '../kern/kursarbeit'
 import { BandbreiteHinweis, TeilnotenFelder, teilnotenZeilen } from './kursarbeit'
 import { METHODENBOX_URL, methodenboxRasterUebernehmen } from '../daten/methodenbox'
@@ -202,9 +202,13 @@ export function RasterTabelle({ r, wahl = [], punkte = [], skala, setze, anzeige
                 if (k.frei) return <tr key={k.id}><td className="krit">{k.titel}<small>{a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht'}</small></td><td colSpan={6} className="leer-stufe">Teilnote, wird direkt eingetragen</td></tr>
                 const art = anzeige?.art[i]
                 const gesperrt = !!nur && ebeneVon(k) !== nur
+                const teilKopf = k.teil && r.kriterien[i - 1]?.teil?.id !== k.teil.id ? r.kriterien.map((_, x) => x).filter((x) => r.kriterien[x].teil?.id === k.teil!.id) : undefined
+                const teilnote = teilKopf && teilWert(r, teilKopf, w, skala, pk)
                 return (
-                  <tr key={k.id} className={gesperrt ? 'gesperrt' : ''}>
-                    <td className="krit">{k.titel}<small>{a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht'}</small>
+                  <Fragment key={k.id}>
+                  {teilKopf && <tr className="teil"><td colSpan={7}>{k.teil!.name} <span className="gewicht">({a[i] > 0 ? `${dezimal(teilKopf.reduce((s, x) => s + a[x], 0), 1)} %` : 'zählt nicht'})</span>{teilnote?.wert != null && <span className="teilnote">{dezimal(teilnote.wert, 2)}{teilnote.offen ? `, ${teilnote.offen} offen` : ''}</span>}</td></tr>}
+                  <tr className={gesperrt ? 'gesperrt' : ''}>
+                    <td className="krit">{kurzTitel(k)}<small>{a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht'}</small>
                       {!teilnoten && <span className={`ebene-tag ${ebeneVon(k)}`}>{ebeneVon(k) === 'gruppe' ? 'Team' : 'Einzeln'}</span>}
                       {art === 'abweichend' && <span className="abw">für diese Person abweichend {setze && <button type="button" onClick={() => { const ww = [...wahl]; ww[i] = null; setze(ww, punkte) }}>↺ Teamwert</button>}</span>}
                     </td>
@@ -228,6 +232,7 @@ export function RasterTabelle({ r, wahl = [], punkte = [], skala, setze, anzeige
                       )
                     })}
                   </tr>
+                  </Fragment>
                 )
               })}
             </Fragment>

@@ -6,7 +6,7 @@ import { useDaten } from '../daten/store'
 import type { Leistung, Lerngruppe } from '../daten/modell'
 import { Blatt, Gruppe, Note, ZahlFeld, Zeile, useBlatt, zeigeHinweis } from './basis'
 import { dezimal, zahlText } from '../kern/notenformat'
-import { anteile, bereichProzentSetzen, gewichteAus, gewichtungGueltig, gleicheGewichte, type RasterDef } from '../kern/raster'
+import { anteile, bereichProzentSetzen, gewichtEinheiten, gewichtSetzen, gewichteAus, gewichtungGueltig, gleicheGewichte, type RasterDef } from '../kern/raster'
 import { gewichtungAnwenden, gewichtungFolgen, rasterListe } from '../daten/rasterbewertung'
 
 export const gewichtungText = (r: RasterDef) => r.bereiche.filter((b) => b.prozent > 0 || r.kriterien.some((k) => k.bereich === b.id)).map((b) => `${b.name} ${zahlText(b.prozent)} %`).join(' · ')
@@ -15,7 +15,7 @@ export const gewichtungText = (r: RasterDef) => r.bereiche.filter((b) => b.proze
 export function GewichteFelder({ r, setze }: { r: RasterDef; setze: (r: RasterDef) => void }) {
   const a = anteile(r)
   const summe = r.bereiche.reduce((s, b) => s + b.prozent, 0)
-  const kriterium = (i: number, gewicht: number) => setze({ ...r, kriterien: r.kriterien.map((k, j) => (j === i ? { ...k, gewicht: Math.max(0, gewicht) } : k)) })
+  const kriterium = (i: number[], gewicht: number) => setze(gewichtSetzen(r, i, gewicht))
   return (
     <>
       <Gruppe titel="Bereiche" unter={Math.abs(summe - 100) < 0.01
@@ -27,12 +27,12 @@ export function GewichteFelder({ r, setze }: { r: RasterDef; setze: (r: RasterDe
       </Gruppe>
       {r.bereiche.map((b) => r.kriterien.some((k) => k.bereich === b.id) && (
         <Gruppe key={b.id} titel={`Innerhalb von ${b.name}`}>
-          {r.kriterien.map((k, i) => k.bereich === b.id && (
+          {gewichtEinheiten(r, b.id).map((k) => (
             <div key={k.id} className="zeile rg-zeile">
-              <div className="label">{k.titel}<div className="sehrklein">{k.gewicht > 0 ? `${dezimal(a[i], 1)} % der Note` : 'zählt nicht'}</div></div>
-              <button className="knopf" aria-label={`${k.titel} weniger gewichten`} disabled={k.gewicht <= 0} onClick={() => kriterium(i, k.gewicht - 0.5)}>−</button>
-              <ZahlFeld wert={k.gewicht} setze={(g) => kriterium(i, g ?? 0)} />
-              <button className="knopf" aria-label={`${k.titel} stärker gewichten`} onClick={() => kriterium(i, k.gewicht + 0.5)}>＋</button>
+              <div className="label">{k.titel}<div className="sehrklein">{k.gewicht > 0 ? `${dezimal(k.stellen.reduce((s, i) => s + a[i], 0), 1)} % der Note` : 'zählt nicht'}</div></div>
+              <button className="knopf" aria-label={`${k.titel} weniger gewichten`} disabled={k.gewicht <= 0} onClick={() => kriterium(k.stellen, k.gewicht - 0.5)}>−</button>
+              <ZahlFeld wert={k.gewicht} setze={(g) => kriterium(k.stellen, g ?? 0)} />
+              <button className="knopf" aria-label={`${k.titel} stärker gewichten`} onClick={() => kriterium(k.stellen, k.gewicht + 0.5)}>＋</button>
             </div>
           ))}
         </Gruppe>

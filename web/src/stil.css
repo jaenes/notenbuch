@@ -806,3 +806,11 @@ table.noten thead tr.band-zeile + tr th { top: 64px; }
 .peer-hilfe table.liste { margin-top: 8px; }
 .zeile.peer-weg { align-items: flex-start; }
 .zeile.peer-weg .klein { text-align: right; line-height: 1.5; }
+.ka-block { border-bottom: 1px solid var(--linie); }
+.ka-block .zeile { border-bottom: 0; }
+.zeile.ka-art { padding-top: 0; border-top: 0; }
+.zeile.ka-art::before, .zeile.ka-art::after { display: none; }
+.zeile.ka-art select { flex: 1; min-width: 0; max-width: none; text-align: left; }
+table.raster .teil td { background: color-mix(in srgb, var(--flaeche2) 55%, var(--flaeche)); font-weight: 600; }
+table.raster .teil .gewicht { font-weight: 400; color: var(--text3); }
+table.raster .teil .teilnote { float: right; font-variant-numeric: tabular-nums; }

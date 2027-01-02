@@ -1,8 +1,8 @@
 // Kursarbeit Englisch/Französisch: Sprachteil (IQB-Raster) und frei benannte Teilnoten für den Inhalt.
 
-import type { RasterDef, RasterKriterium, RasterWahl } from '../kern/raster'
+import type { RasterDef, RasterWahl } from '../kern/raster'
 import { anteile, bereichProzentSetzen, stufeVon, teilnotenGesamt } from '../kern/raster'
-import { IQB_URL, bandbreiteHinweise, inhaltVorschlaege, neueTeilnote, teilnotenFehler } from '../kern/kursarbeit'
+import { IQB_INHALT_URL, IQB_URL, artAusName, bandbreiteHinweise, inhaltArten, inhaltTeile, inhaltVorschlaege, neueTeilnote, teilAendern, teilnotenFehler, type InhaltArt } from '../kern/kursarbeit'
 import { dezimal, zahlText, type Rechenregeln } from '../kern/notenformat'
 import { Gruppe, NotenFeld, Schalter, ZahlFeld, Zeile } from './basis'
 
@@ -10,8 +10,8 @@ import { Gruppe, NotenFeld, Schalter, ZahlFeld, Zeile } from './basis'
 export function KursarbeitAufbau({ r, setze, fach, mss, fest }: { r: RasterDef; setze: (r: RasterDef) => void; fach: string; mss: boolean; fest: boolean }) {
   const a = anteile(r)
   const fehler = teilnotenFehler(r)
-  const aendern = (i: number, x: Partial<RasterKriterium>) => setze({ ...r, kriterien: r.kriterien.map((k, j) => (j === i ? { ...k, ...x } : k)) })
-  const anzahl = r.kriterien.filter((k) => k.frei).length
+  const teile = inhaltTeile(r)
+  const passend = teile.filter((t) => !t.art && artAusName(t.name))
   return (
     <>
       <Gruppe titel="Aufbau der Kursarbeit" unter={<>Die Sprache bewertest du mit dem <a href={IQB_URL} target="_blank" rel="noreferrer">IQB-Raster</a> (Lexik, Grammatik und Textgestaltung zählen gleich viel). RLP gibt fürs Abitur 60 : 40 vor.</>}>
@@ -19,20 +19,30 @@ export function KursarbeitAufbau({ r, setze, fach, mss, fest }: { r: RasterDef; 
         {mss && <Schalter label={<>Sperrklausel<div className="sehrklein">0 Punkte in Sprache oder Inhalt: höchstens 3 Punkte</div></>} wert={!!r.sperrklausel} setze={(an) => setze({ ...r, sperrklausel: an })} />}
       </Gruppe>
       <Gruppe titel="Teilnoten für den Inhalt" unter={fehler ? <span style={{ color: 'var(--rot)' }}>{fehler}</span>
-        : fest ? 'Es gibt schon Bewertungen: Entfernen geht nicht mehr. Mit Gewicht 0 zählt eine Teilnote nicht. Änderungen berechnen die Noten neu.' : 'Gewicht 2 zählt doppelt so viel wie Gewicht 1. Du kannst auch Prozente eintragen, z. B. 30, 30 und 40.'}>
+        : fest ? 'Es gibt schon Bewertungen: Entfernen und Raster wechseln geht nicht mehr. Mit Gewicht 0 zählt eine Teilnote nicht. Änderungen berechnen die Noten neu.' : 'Gewicht 2 zählt doppelt so viel wie Gewicht 1. Du kannst auch Prozente eintragen, z. B. 30, 30 und 40.'}>
         {!fest && <div className="zeile ka-vorschlaege">{inhaltVorschlaege(fach).map((v) => (
-          <button key={v.join()} className="knopf" onClick={() => setze({ ...r, kriterien: [...r.kriterien.filter((k) => !k.frei), ...v.map((t) => neueTeilnote(t))] })}>{v.join(', ')}</button>
+          <button key={v.join()} className="knopf" onClick={() => setze({ ...r, kriterien: [...r.kriterien.filter((k) => !k.frei && !k.teil), ...v.map((t) => neueTeilnote(t))] })}>{v.join(', ')}</button>
         ))}</div>}
-        {r.kriterien.map((k, i) => k.frei && (
-          <div key={k.id} className="zeile ka-teil">
-            <input className="feld" value={k.titel} placeholder="z. B. Mediation" aria-label="Name der Teilnote" onChange={(e) => aendern(i, { titel: e.target.value })} />
-            <span className="sehrklein">{k.gewicht > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht'}</span>
-            <ZahlFeld wert={k.gewicht} setze={(g) => aendern(i, { gewicht: Math.max(0, g ?? 0) })} />
-            {!fest && <button className="symbol" style={{ color: 'var(--rot)' }} aria-label={`${k.titel || 'Teilnote'} entfernen`} disabled={anzahl < 2} onClick={() => setze({ ...r, kriterien: r.kriterien.filter((_, j) => j !== i) })}>✕</button>}
+        {teile.map((t) => (
+          <div key={t.id} className="ka-block">
+            <div className="zeile ka-teil">
+              <input className="feld" value={t.name} placeholder="z. B. Mediation" aria-label="Name der Teilnote" onChange={(e) => setze(teilAendern(r, t.id, { name: e.target.value }))} />
+              <span className="sehrklein">{t.gewicht > 0 ? `${dezimal(t.stellen.reduce((s, i) => s + a[i], 0), 1)} %` : 'zählt nicht'}</span>
+              <ZahlFeld wert={t.gewicht} setze={(g) => setze(teilAendern(r, t.id, { gewicht: Math.max(0, g ?? 0) }))} />
+              {!fest && <button className="symbol" style={{ color: 'var(--rot)' }} aria-label={`${t.name || 'Teilnote'} entfernen`} disabled={teile.length < 2} onClick={() => setze({ ...r, kriterien: r.kriterien.filter((_, j) => !t.stellen.includes(j)) })}>✕</button>}
+            </div>
+            <div className="zeile ka-art">
+              <select value={t.art ?? ''} disabled={fest} aria-label={`${t.name || 'Teilnote'} bewerten mit`} onChange={(e) => setze(teilAendern(r, t.id, { art: (e.target.value || undefined) as InhaltArt | undefined }))}>
+                <option value="">Note direkt eintragen</option>
+                {inhaltArten(fach).map(([art, name]) => <option key={art} value={art}>Raster: {name}</option>)}
+              </select>
+            </div>
           </div>
         ))}
-        <Zeile><button className="link" onClick={() => setze({ ...r, kriterien: [...r.kriterien, neueTeilnote('', r.kriterien.filter((k) => k.frei).pop()?.gewicht || 1)] })}>＋ Teilnote</button></Zeile>
+        {!fest && passend.length > 0 && <Zeile><button className="link" onClick={() => setze(passend.reduce((x, t) => teilAendern(x, t.id, { art: artAusName(t.name) }), r))}>Passende Raster für {passend.map((t) => t.name).join(', ')} nehmen</button></Zeile>}
+        <Zeile><button className="link" onClick={() => setze({ ...r, kriterien: [...r.kriterien, neueTeilnote('', teile[teile.length - 1]?.gewicht || 1)] })}>＋ Teilnote</button></Zeile>
       </Gruppe>
+      {!fest && <div className="rg-hinweis">Mit Raster klickst du je Kriterium eine Stufe an, die App rechnet daraus die Teilnote. Die Kriterien folgen den <a href={IQB_INHALT_URL} target="_blank" rel="noreferrer">Hinweisen des IQB zum Inhalt</a>, die Stufen stehen in kurzen eigenen Worten. Alle Kriterien einer Teilnote zählen gleich viel. Sobald es Bewertungen gibt, lässt sich das Raster nicht mehr wechseln.</div>}
     </>
   )
 }

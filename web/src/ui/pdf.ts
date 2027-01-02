@@ -238,13 +238,18 @@ function rasterZeichnen(doc: jsPDF, b: Rasterblatt, skala: Notenskala, farbe: st
   return doc.getNumberOfPages() - start + 1
 }
 
-/** Schrift so groß wie möglich, aber wenn es geht auf einer Seite; sonst gut lesbar auf mehreren */
+/** Schrift so groß wie möglich, aber wenn es geht auf einer oder zwei Seiten; sonst gut lesbar auf mehreren */
 const GROESSEN = [9, 8.5, 8, 7.5, 7]
 
 /** Ein PDF mit allen Blättern (einzeln = false) oder eines je Schüler */
 export async function rasterPdf(blaetter: Rasterblatt[], skala: Notenskala, farbe: string, einzeln: boolean): Promise<Blob[]> {
   const probe = await neuesPdf(true, '')
-  const groesse = (b: Rasterblatt) => GROESSEN.find((g) => { probe.addPage(); return rasterZeichnen(probe, b, skala, farbe, g) === 1 }) ?? 8.5
+  const groesse = (b: Rasterblatt) => {
+    const seiten = GROESSEN.map((g) => { probe.addPage(); return rasterZeichnen(probe, b, skala, farbe, g) })
+    // Eine Seite, sonst zwei (Kursarbeit mit Inhaltsraster), sonst gut lesbar
+    for (const n of [1, 2]) { const i = seiten.findIndex((x) => x <= n); if (i >= 0) return GROESSEN[i] }
+    return 8.5
+  }
   const fertig: Blob[] = []
   const gruppen = einzeln ? blaetter.map((b) => [b]) : [blaetter]
   for (const g of gruppen) {

@@ -9,7 +9,7 @@ import { statusKurz, zaehlt } from '../kern/rechner'
 import { notenspiegel } from '../kern/notenspiegel'
 import { zusaetzeVon, type HelpErgebnis } from '../kern/help'
 import { JE_KOPF } from '../kern/peer'
-import { STUFEN, anteile, mitTeilnoten, teilnotenGesamt, offeneKriterien, punkteMitte, type RasterDef, type RasterTeam } from '../kern/raster'
+import { STUFEN, anteile, kurzTitel, mitTeilnoten, teilWert, teilnotenGesamt, offeneKriterien, punkteMitte, type RasterDef, type RasterTeam } from '../kern/raster'
 
 /** Emojis und andere Zeichen entfernen, die die PDF-Schrift nicht hat */
 export const druckbar = (t: string) => t.normalize('NFC')
@@ -73,7 +73,13 @@ function details(l: Leistung, s: Schueler, regeln: Rechenregeln, e?: Eintrag): s
   }
   if (l.art === 'raster' && l.raster && e.status === 'gewertet') {
     const w = wirksam(l, s.id, e)
-    const stufen = w.r.kriterien.flatMap((k, i) => (w.wahl[i] == null ? [] : [`${k.titel}: ${k.frei && w.punkte[i] != null ? freiText(w.punkte[i]!, regeln) : STUFEN[w.wahl[i]!].name}`]))
+    const stufen = w.r.kriterien.flatMap((k, i) => {
+      if (!k.teil) return w.wahl[i] == null ? [] : [`${k.titel}: ${k.frei && w.punkte[i] != null ? freiText(w.punkte[i]!, regeln) : STUFEN[w.wahl[i]!].name}`]
+      // Teilnote mit Raster: nur das Ergebnis, die Stufen stehen im ausgefüllten Raster
+      if (w.r.kriterien[i - 1]?.teil?.id === k.teil.id) return []
+      const t = teilWert(w.r, w.r.kriterien.map((_, x) => x).filter((x) => w.r.kriterien[x].teil?.id === k.teil!.id), w.wahl, regeln.skala, w.punkte)
+      return t.wert == null ? [] : [`${k.teil.name}: ${dezimal(t.wert, 2)}`]
+    })
     if (stufen.length) z.push(stufen.join(' · '))
   }
   if (e.status === 'gewertet') { const p = peerText(l, s.id, e, regeln); if (p) z.push(p) }
@@ -190,14 +196,28 @@ export function rasterblatt(q: Abfragen, lg: Lerngruppe, l: Leistung, s: Schuele
     note: o.note ? { ...druckNote(q, l, lg, e) } : undefined,
     hinweise, kommentar: o.kommentar ? druckbar(e?.kommentar ?? '') : '',
     stufen: STUFEN.map((st) => ({ name: st.name, wert: !mss ? `Note ${st.nr}` : st.punkte[0] ? `${st.punkte[0]}–${st.punkte[1]} Punkte` : '0 Punkte' })),
-    bereiche: r.bereiche.map((b, bi) => ({
+    bereiche: r.bereiche.flatMap((b, bi) => {
+      const zeile = (i: number) => {
+        const k = r.kriterien[i]
+        return {
+          titel: druckbar(kurzTitel(k)), anteil: a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht',
+          stufen: STUFEN.map((_, j) => druckbar(k.stufen[j] ?? '')), gewaehlt: w.wahl[i] ?? null,
+          punkte: k.frei && w.punkte[i] != null ? freiText(w.punkte[i]!, regeln) : mss && w.wahl[i] != null ? `${w.punkte[i] ?? punkteMitte(w.wahl[i]!)} Punkte` : '',
+        }
+      }
+      const stellen = r.kriterien.map((_, i) => i).filter((i) => r.kriterien[i].bereich === b.id)
+      if (!stellen.length) return []
+      const teilIds = [...new Set(stellen.flatMap((i) => r.kriterien[i].teil?.id ?? []))]
+      return [{
       name: druckbar(b.name), anteil: `${zahlText(b.prozent)} %${o.note && teile?.[bi]?.wert != null ? `, Teilnote ${dezimal(teile[bi].wert!, 2)}` : ''}`,
-      kriterien: r.kriterien.flatMap((k, i) => (k.bereich !== b.id ? [] : [{
-        titel: druckbar(k.titel), anteil: a[i] > 0 ? `${dezimal(a[i], 1)} %` : 'zählt nicht',
-        stufen: STUFEN.map((_, j) => druckbar(k.stufen[j] ?? '')), gewaehlt: w.wahl[i] ?? null,
-        punkte: k.frei && w.punkte[i] != null ? freiText(w.punkte[i]!, regeln) : mss && w.wahl[i] != null ? `${w.punkte[i] ?? punkteMitte(w.wahl[i]!)} Punkte` : '',
-      }])),
-    })).filter((b) => b.kriterien.length),
+      kriterien: stellen.filter((i) => !r.kriterien[i].teil).map(zeile),
+      }, ...teilIds.map((id) => {
+        const ks = stellen.filter((i) => r.kriterien[i].teil?.id === id)
+        const t = teilWert(r, ks, w.wahl, lg.skala, w.punkte)
+        const anteil = ks.reduce((s, i) => s + a[i], 0)
+        return { name: druckbar(`${b.name}: ${r.kriterien[ks[0]].teil!.name}`), anteil: `${anteil > 0 ? `${dezimal(anteil, 1)} %` : 'zählt nicht'}${o.note && t.wert != null ? `, Teilnote ${dezimal(t.wert, 2)}` : ''}`, kriterien: ks.map(zeile) }
+      })]
+    }),
   }
 }
 

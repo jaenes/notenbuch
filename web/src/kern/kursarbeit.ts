@@ -48,8 +48,8 @@ export function kursarbeitRaster(fach: string, sprache: RasterDef = IQB_SPRACHE)
 
 /** Der Inhaltsteil hat mindestens eine zählende Teilnote, alle haben verschiedene Namen */
 export function teilnotenFehler(r: RasterDef): string | undefined {
-  const t = r.kriterien.filter((x) => x.frei)
-  const namen = t.map((x) => x.titel.trim().toLowerCase())
+  const t = inhaltTeile(r)
+  const namen = t.map((x) => x.name.trim().toLowerCase())
   if (namen.some((n) => !n)) return 'Bitte jede Teilnote benennen.'
   if (new Set(namen).size < namen.length) return 'Zwei Teilnoten heißen gleich.'
   if (!t.some((x) => x.gewicht > 0) && (r.bereiche.find((b) => b.id === 'inhalt')?.prozent ?? 0) > 0) return 'Mindestens eine Teilnote muss zählen.'
@@ -63,4 +63,70 @@ export function bandbreiteHinweise(r: RasterDef, wahl: RasterWahl): string[] {
     const b = w(`iqb-${x}-b`), c = w(`iqb-${x}-k`)
     return b != null && c != null && b >= 4 && c < b ? [`${x === 'lexik' ? 'Lexik' : 'Grammatik'}: Nach IQB gleicht gute Korrektheit eine zu geringe Bandbreite nicht aus. Bitte die Stufe bei Korrektheit prüfen.`] : []
   })
+}
+
+// ---------- Inhaltsraster: Statt einer Note je Teilnote die Stufen je Kriterium ----------
+// Kriterien nach IQB „Hinweise zur Bewertung der inhaltlichen Leistung“ (08.11.2021), dort je Teilaufgabe und für Sprachmittlung.
+// Stufentexte sind eigene Kurzfassungen. Dass die Kriterien einer Teilnote gleich viel zählen, ist eine Festlegung der App.
+
+export const IQB_INHALT_URL = 'https://www.iqb.hu-berlin.de/media/documents/E_Hinweise_zur_Bewertung_der_inhaltlichen_Leistung.pdf'
+
+export type InhaltArt = 'verstehen' | 'analyse' | 'stellung' | 'kreativ' | 'mediation'
+type Krit = [id: string, titel: string, stufen: string[]]
+
+const AUFGABE: Krit = ['aufgabe', 'Aufgabenerfüllung', ['Aufgabe vollständig und richtig gelöst', 'fast alle wichtigen Punkte genannt, fast alles richtig', 'mehrere wichtige Punkte genannt, überwiegend richtig', 'nur wenige wichtige Punkte genannt, teilweise richtig', 'kaum wichtige Punkte genannt, passt kaum zur Aufgabe', 'Aufgabe verfehlt oder fast nichts Brauchbares genannt']]
+const AUFBAU: Krit = ['aufbau', 'Aufbau', ['klar gegliedert, ohne Wiederholungen, durchweg logisch', 'gegliedert, kaum Wiederholungen, meist logisch', 'Gliederung und Gedankengang insgesamt erkennbar', 'Gliederung in Ansätzen, mehrere Wiederholungen, Zusammenhang noch erkennbar', 'kaum gegliedert, viele Wiederholungen, schwer zu folgen', 'ohne Gliederung und Zusammenhang']]
+const FOKUS: Krit = ['fokus', 'Blick für das Wesentliche', ['durchweg auf das Wesentliche beschränkt, sehr gut verallgemeinert', 'meist auf das Wesentliche beschränkt, gut verallgemeinert', 'insgesamt beim Wesentlichen, Einzelheiten stören kaum', 'Wesentliches nur in Ansätzen von Einzelheiten getrennt', 'Wesentliches kaum erkannt, bleibt an Einzelheiten hängen', 'Wesentliches nicht erkannt']]
+const BELEGE: Krit = ['bezuege', 'Beispiele und Bezüge', ['Beispiele und Bezüge zu Material und Thema passen durchweg', 'Beispiele und Bezüge passen meistens', 'einige passende Beispiele und Bezüge', 'wenige Beispiele und Bezüge, manche passen nicht', 'sehr wenige Beispiele und Bezüge, die meisten passen nicht', 'keine oder falsche Beispiele und Bezüge']]
+const ADRESSAT: Krit = ['adressat', 'Situation und Adressat', ['Textsorte, Situation und Adressat durchweg getroffen', 'Textsorte, Situation und Adressat meist getroffen', 'Textsorte, Situation und Adressat insgesamt getroffen', 'Textsorte, Situation und Adressat in Ansätzen beachtet', 'Textsorte, Situation und Adressat kaum beachtet', 'Textsorte, Situation und Adressat verfehlt']]
+
+const INHALT: Record<InhaltArt, { en: string; fr: string; muster: RegExp; kriterien: Krit[] }> = {
+  mediation: { en: 'Mediation', fr: 'Médiation', muster: /m[eé]diation|sprachmittlung/i, kriterien: [AUFGABE, FOKUS, ['adressat', 'Situation und Adressat', ['Situation und Adressat durchweg getroffen, nötige Erklärungen zur Kultur klar', 'Situation und Adressat meist getroffen, nötige Erklärungen meist klar', 'Situation und Adressat insgesamt getroffen, Erklärungen insgesamt verständlich', 'Situation und Adressat in Ansätzen beachtet, Erklärungen lückenhaft', 'Situation und Adressat kaum beachtet, Erklärungen fehlen oder sind unklar', 'Situation und Adressat verfehlt, Erklärungen fehlen oder sind falsch']], AUFBAU] },
+  kreativ: { en: 'Creative writing', fr: 'Écriture créative', muster: /creative|cr[eé]ati|kreativ|gestalt|letter|lettre|speech|discours|diary|journal|story|article/i, kriterien: [AUFGABE, ['ideen', 'Ideen', ['Ideen überzeugen durchweg', 'Ideen überzeugen meistens', 'Ideen passen insgesamt', 'Ideen passen in Ansätzen', 'Ideen passen wenig', 'keine oder unpassende Ideen']], ADRESSAT, BELEGE, AUFBAU] },
+  stellung: { en: 'Comment / Discussion', fr: 'Commentaire / Discussion', muster: /comment|discuss|discut|diskus|diskut|erörter|evaluat|assess|stellungnahme|opinion/i, kriterien: [AUFGABE, ['argumentation', 'Argumentation', ['durchweg schlüssig und genau, klare eigene Position', 'meist schlüssig und treffend, eigene Position begründet', 'insgesamt nachvollziehbar, eigene Position erkennbar', 'noch nachvollziehbar, Position teilweise unklar', 'wenig nachvollziehbar, Position lückenhaft oder unklar', 'keine Argumentation oder ohne Bezug zum Thema']], BELEGE, AUFBAU] },
+  analyse: { en: 'Analysis', fr: 'Analyse', muster: /analy/i, kriterien: [AUFGABE, ['deutung', 'Deutung und Gestaltungsmittel', ['Deutung durchweg schlüssig, Wirkung der Gestaltungsmittel genau erklärt', 'Deutung meist schlüssig, Wirkung der Gestaltungsmittel erklärt', 'Deutung nachvollziehbar, Gestaltungsmittel insgesamt einbezogen', 'Deutung noch nachvollziehbar, Gestaltungsmittel in Ansätzen einbezogen', 'Deutung kaum nachvollziehbar, Gestaltungsmittel kaum erklärt', 'keine nachvollziehbare Deutung']], ['textbezug', 'Textbezug und Belege', ['durchweg genau am Text, Belege passen und stützen die Aussage', 'meist genau am Text, Belege passen meistens', 'insgesamt treffend am Text, Belege überwiegend passend', 'Textbezug in Ansätzen, Belege noch brauchbar', 'kaum Textbezug, Belege passen selten', 'Textbezug falsch oder fehlend, Belege unbrauchbar']], AUFBAU] },
+  verstehen: { en: 'Comprehension / Summary', fr: 'Compréhension / Résumé', muster: /summar|comprehen|compr[eé]hen|r[eé]sum|outline|reading|zusammenfass/i, kriterien: [AUFGABE, FOKUS, AUFBAU] },
+}
+const istFranz = (fach: string) => /franz|fran[cç]ais/i.test(fach)
+
+export const inhaltArten = (fach: string): [InhaltArt, string][] => (['verstehen', 'analyse', 'stellung', 'kreativ', 'mediation'] as const).map((x) => [x, INHALT[x][istFranz(fach) ? 'fr' : 'en']])
+
+/** Passendes Raster zum Namen der Teilnote. Hörverstehen hat keins, dort zählen Punkte. */
+export const artAusName = (name: string): InhaltArt | undefined =>
+  /listen|hör|orale|viewing/i.test(name) ? undefined : (Object.keys(INHALT) as InhaltArt[]).find((x) => INHALT[x].muster.test(name))
+
+const DISKUSSION = /discuss|discut|diskus|diskut|erörter/i
+
+/** Kriterien einer Teilnote mit Raster; zusammen haben sie das Gewicht der Teilnote */
+function teilKriterien(id: string, name: string, art: InhaltArt, gewicht: number): RasterKriterium[] {
+  const ks = INHALT[art].kriterien
+  return ks.map(([kid, titel, stufen]) => ({
+    // Bei einer Discussion gehört das Abwägen zur Aufgabe (Ergänzung der App, steht so nicht beim IQB)
+    id: `${id}-${kid}`, titel: `${name}: ${titel}${kid === 'aufgabe' && art === 'stellung' && DISKUSSION.test(name) ? ' (Pro und Contra abgewogen)' : ''}`,
+    bereich: 'inhalt', gewicht: gewicht / ks.length, ebene: 'einzeln', stufen, teil: { id, name, art },
+  }))
+}
+
+export interface InhaltTeil { id: string; name: string; gewicht: number; art?: InhaltArt; /** Stellen im Raster */ stellen: number[] }
+
+/** Die Teilnoten des Inhalts, mit und ohne Raster */
+export function inhaltTeile(r: RasterDef): InhaltTeil[] {
+  const liste: InhaltTeil[] = []
+  r.kriterien.forEach((x, i) => {
+    if (!x.frei && !x.teil) return
+    const id = x.teil?.id ?? x.id
+    const da = liste.find((t) => t.id === id)
+    if (da) { da.gewicht = Math.round((da.gewicht + x.gewicht) * 1e6) / 1e6; da.stellen.push(i) }
+    else liste.push({ id, name: x.teil?.name ?? x.titel, gewicht: x.gewicht, art: x.teil?.art as InhaltArt | undefined, stellen: [i] })
+  })
+  return liste
+}
+
+/** Name, Gewicht oder Raster einer Teilnote ändern; art: undefined = Note direkt eintragen */
+export function teilAendern(r: RasterDef, id: string, x: Partial<Pick<InhaltTeil, 'name' | 'gewicht' | 'art'>>): RasterDef {
+  const alt = inhaltTeile(r).find((t) => t.id === id)
+  if (!alt) return r
+  const t = { ...alt, ...x }
+  const neu = t.art ? teilKriterien(t.id, t.name, t.art, t.gewicht) : [{ ...neueTeilnote(t.name, t.gewicht), id: t.id }]
+  return { ...r, kriterien: r.kriterien.flatMap((k, i) => (i === alt.stellen[0] ? neu : alt.stellen.includes(i) ? [] : [k])) }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { IQB_SPRACHE, bandbreiteHinweise, kursarbeitRaster, teilnotenFehler } from '../src/kern/kursarbeit'
-import { anteile, rasterNote, stufeVon, teilSpalten, teilWert, teilnotenGesamt, vollstaendig, type RasterDef } from '../src/kern/raster'
+import { IQB_SPRACHE, artAusName, bandbreiteHinweise, inhaltArten, inhaltTeile, teilAendern, kursarbeitRaster, teilnotenFehler } from '../src/kern/kursarbeit'
+import { anteile, gewichtEinheiten, gewichtSetzen, kurzTitel, mitTeilnoten, rasterNote, stufeVon, teilSpalten, teilWert, teilnotenGesamt, vollstaendig, type RasterDef } from '../src/kern/raster'
 
 const r = kursarbeitRaster('Englisch')
 const inhalt = (...p: (number | null)[]) => [...Array(6).fill(null), ...p]
@@ -63,5 +63,57 @@ describe('Kursarbeit Sprache + Inhalt', () => {
     expect(wert(4)).toEqual({ wert: 11, offen: 1 })
     expect(wert(6)).toEqual({ wert: undefined, offen: 1 })
     expect(teilSpalten({ ...r, kriterien: r.kriterien.map((k) => (k.titel === 'Summary' ? { ...k, gewicht: 0 } : k)) }).some((x) => x.titel === 'Summary')).toBe(false)
+  })
+  describe('Inhaltsraster', () => {
+    const ids = inhaltTeile(r).map((x) => x.id)
+    const mit = (arten: (Parameters<typeof teilAendern>[2]['art'])[], basis = r) => arten.reduce((x, art, i) => teilAendern(x, ids[i], { art }), basis)
+    it('passendes Raster zum Namen', () => {
+      expect(['Summary', 'Analysis', 'Comment', 'Discussion', 'Mediation', 'Creative Writing', 'Résumé', 'Commentaire', 'Listening Comprehension', 'Compréhension orale', 'Vokabeln'].map(artAusName))
+        .toEqual(['verstehen', 'analyse', 'stellung', 'stellung', 'mediation', 'kreativ', 'verstehen', 'stellung', undefined, undefined, undefined])
+    })
+    it('jede Art hat vollständige Stufen, die Teilnote behält Platz und Gewicht', () => {
+      for (const [art] of inhaltArten('Englisch')) {
+        const x = teilAendern(teilAendern(r, ids[1], { gewicht: 2 }), ids[1], { art })
+        expect(x.kriterien.every((k) => k.frei || (k.stufen.length === 6 && k.stufen.every(Boolean)))).toBe(true)
+        expect(inhaltTeile(x).map((t) => [t.name, t.gewicht])).toEqual([['Summary', 1], ['Analysis', 2], ['Comment', 1]])
+        expect(teilSpalten(x).slice(4).map((s) => `${s.titel} ${Math.round(s.anteil)}`)).toEqual(['Inhalt 40', 'Summary 10', 'Analysis 20', 'Comment 10'])
+        expect(new Set(x.kriterien.map((k) => k.id)).size).toBe(x.kriterien.length)
+        expect(teilAendern(x, ids[1], { art: undefined }).kriterien.map((k) => [k.id, k.titel, k.gewicht])).toEqual(teilAendern(r, ids[1], { gewicht: 2 }).kriterien.map((k) => [k.id, k.titel, k.gewicht]))
+      }
+    })
+    it('rechnet die Teilnote aus den Kriterien, eine Lücke verschiebt die Gewichte der Teilnoten nicht', () => {
+      const x = mit(['verstehen', 'analyse', 'stellung'])
+      expect(mitTeilnoten(x)).toBe(true)
+      expect(x.kriterien).toHaveLength(6 + 3 + 4 + 4)
+      const s = [1, 1, 1, 1, 1, 1] // 11 Punkte
+      const voll = teilnotenGesamt(x, [...s, 1, 1, 1, 2, 2, 2, 2, 0, 0, 0, 0], 'punkte15')
+      expect(voll.teile[1].wert).toBeCloseTo((11 + 8 + 14) / 3)
+      const luecke = teilnotenGesamt(x, [...s, 1, 1, 1, 2, null, null, null, 0, 0, 0, 0], 'punkte15')
+      expect(luecke.teile[1].wert).toBeCloseTo((11 + 8 + 14) / 3)
+      expect(luecke.teile[1].offen).toBe(3)
+      const nix = teilnotenGesamt(x, [...s, 1, 1, 1, null, null, null, null, 0, 0, 0, 0], 'punkte15')
+      expect(nix.teile[1].wert).toBeCloseTo((11 + 14) / 2)
+      expect(rasterNote(x, [...s, 1, 1, 1, 2, 2, 2, 2, 0, 0, 0, 0], 'note1bis6')).toBe(2)
+    })
+    it('mischt Raster und direkt eingetragene Noten', () => {
+      const x = mit([undefined, 'analyse'])
+      const w = [1, 1, 1, 1, 1, 1, stufeVon(9, 'punkte15'), 1, 1, 1, 1, stufeVon(13, 'punkte15')]
+      expect(teilnotenGesamt(x, w, 'punkte15', [...Array(6).fill(null), 9, 12, 12, 10, 10, 13]).teile[1].wert).toBeCloseTo((9 + 11 + 13) / 3)
+    })
+    it('Umbenennen zieht die Titel mit, Discussion verlangt Pro und Contra', () => {
+      const x = teilAendern(mit([undefined, undefined, 'stellung']), ids[2], { name: 'Discussion' })
+      expect(x.kriterien[8]).toMatchObject({ titel: 'Discussion: Aufgabenerfüllung (Pro und Contra abgewogen)' })
+      expect(kurzTitel(x.kriterien[9])).toBe('Argumentation')
+      expect(mit([undefined, undefined, 'stellung']).kriterien[8].titel).toBe('Comment: Aufgabenerfüllung')
+      expect(teilnotenFehler(teilAendern(x, ids[2], { name: 'summary' }))).toMatch(/gleich/)
+      expect(teilnotenFehler(teilAendern(x, ids[2], { name: ' ' }))).toMatch(/benennen/)
+    })
+    it('Gewichtung: Kriterien einer Teilnote nur zusammen', () => {
+      const x = mit(['verstehen'])
+      const e = gewichtEinheiten(x, 'inhalt')
+      expect(e.map((y) => [y.titel, y.gewicht])).toEqual([['Summary', 1], ['Analysis', 1], ['Comment', 1]])
+      expect(gewichtEinheiten(gewichtSetzen(x, e[0].stellen, 2), 'inhalt')[0].gewicht).toBe(2)
+      expect(gewichtEinheiten(gewichtSetzen(gewichtSetzen(x, e[0].stellen, 0), e[0].stellen, 1), 'inhalt')[0].gewicht).toBe(1)
+    })
   })
 })

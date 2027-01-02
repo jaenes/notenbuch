@@ -30,7 +30,12 @@ export interface RasterKriterium {
   ebene?: Ebene
   /** Teilnote: Note bzw. Punkte werden direkt eingetragen (in rasterPunkte), die Stufe ergibt sich daraus */
   frei?: boolean
+  /** Kursarbeit: gehört mit anderen Kriterien zu einer Teilnote, z. B. „Comment“. Der Titel beginnt mit deren Namen. */
+  teil?: { id: string; name: string; art: string }
 }
+
+/** Titel ohne den Namen der Teilnote, wenn der schon darüber steht */
+export const kurzTitel = (k: Pick<RasterKriterium, 'titel' | 'teil'>) => (k.teil && k.titel.startsWith(`${k.teil.name}: `) ? k.titel.slice(k.teil.name.length + 2) : k.titel)
 
 export type Ebene = 'gruppe' | 'einzeln'
 const EINZELN_MUSTER = /vortrag|verbal|kooperation|teamarbeit|zusammenarbeit|auftreten|kolloquium|rückfragen/i
@@ -77,8 +82,8 @@ export interface RasterDef {
   sperrklausel?: boolean
 }
 
-/** Kursarbeit: Raster mit frei eingetragenen Teilnoten */
-export const mitTeilnoten = (r: RasterDef) => r.kriterien.some((k) => k.frei)
+/** Kursarbeit: Raster mit Teilnoten (direkt eingetragen oder mit eigenen Kriterien) */
+export const mitTeilnoten = (r: RasterDef) => r.kriterien.some((k) => k.frei || k.teil)
 
 /** Stufe, in der eine frei eingetragene Note liegt */
 export const stufeVon = (wert: number, skala: Notenskala): number =>
@@ -138,8 +143,14 @@ export function teilergebnisse(r: RasterDef, wahl: RasterWahl, skala: Notenskala
 /** Ungerundetes, gewichtetes Mittel der genannten Kriterien, soweit sie bewertet sind */
 export function teilWert(r: RasterDef, kriterien: number[], wahl: RasterWahl, skala: Notenskala, punkte: (number | null | undefined)[] = []): { wert?: number; offen: number } {
   const da = kriterien.filter((i) => wahl[i] != null)
-  const g = da.reduce((s, i) => s + r.kriterien[i].gewicht, 0)
-  return { offen: kriterien.length - da.length, wert: g ? da.reduce((s, i) => s + kriteriumWert(r, i, wahl, skala, punkte) * r.kriterien[i].gewicht, 0) / g : undefined }
+  // Fehlt in einer Teilnote ein Kriterium, zählt die Teilnote trotzdem mit ihrem vollen Gewicht
+  const voll = new Map<string, number>(), bewertet = new Map<string, number>()
+  const teil = (i: number) => r.kriterien[i].teil?.id ?? ''
+  for (const i of kriterien) voll.set(teil(i), (voll.get(teil(i)) ?? 0) + r.kriterien[i].gewicht)
+  for (const i of da) bewertet.set(teil(i), (bewertet.get(teil(i)) ?? 0) + r.kriterien[i].gewicht)
+  const gew = (i: number) => r.kriterien[i].gewicht * (teil(i) && bewertet.get(teil(i)) ? voll.get(teil(i))! / bewertet.get(teil(i))! : 1)
+  const g = da.reduce((s, i) => s + gew(i), 0)
+  return { offen: kriterien.length - da.length, wert: g ? da.reduce((s, i) => s + kriteriumWert(r, i, wahl, skala, punkte) * gew(i), 0) / g : undefined }
 }
 
 export interface TeilSpalte { id: string; titel: string; /** Anteil an der Gesamtnote in Prozent */ anteil: number; kriterien: number[]; bereich: boolean }
@@ -153,7 +164,7 @@ export function teilSpalten(r: RasterDef): TeilSpalte[] {
     const gruppen = new Map<string, number[]>()
     for (const i of alle) {
       const k = r.kriterien[i]
-      const name = k.frei ? k.titel : k.titel.split(':')[0].trim()
+      const name = k.teil ? k.teil.name : k.frei ? k.titel : k.titel.split(':')[0].trim()
       gruppen.set(name, [...(gruppen.get(name) ?? []), i])
     }
     const spalte = (titel: string, kriterien: number[], bereich: boolean): TeilSpalte => ({ id: `${b.id}|${bereich ? '' : titel}`, titel, kriterien, bereich, anteil: kriterien.reduce((s, i) => s + a[i], 0) })
@@ -181,6 +192,20 @@ export function offeneKriterien(r: RasterDef, wahl: RasterWahl, ebene?: Ebene): 
 export const vollstaendig = (r: RasterDef, wahl?: RasterWahl) => !!wahl && offeneKriterien(r, wahl) === 0
 
 // ---------- Gewichtung anpassen ----------
+
+/** Was einzeln gewichtet wird: jedes Kriterium, aber die Kriterien einer Teilnote nur zusammen */
+export function gewichtEinheiten(r: RasterDef, bereich: string): { id: string; titel: string; gewicht: number; stellen: number[] }[] {
+  const liste: { id: string; titel: string; gewicht: number; stellen: number[] }[] = []
+  r.kriterien.forEach((k, i) => {
+    if (k.bereich !== bereich) return
+    const da = k.teil && liste.find((x) => x.id === k.teil!.id)
+    if (da) { da.gewicht = Math.round((da.gewicht + k.gewicht) * 1e6) / 1e6; da.stellen.push(i) }
+    else liste.push({ id: k.teil?.id ?? k.id, titel: k.teil?.name ?? k.titel, gewicht: k.gewicht, stellen: [i] })
+  })
+  return liste
+}
+export const gewichtSetzen = (r: RasterDef, stellen: number[], gewicht: number): RasterDef =>
+  ({ ...r, kriterien: r.kriterien.map((k, i) => (stellen.includes(i) ? { ...k, gewicht: Math.max(0, gewicht) / stellen.length } : k)) })
 
 /** Prozent eines Bereichs setzen; bei genau zwei Bereichen ergänzt der andere auf 100 */
 export function bereichProzentSetzen(r: RasterDef, i: number, prozent: number): RasterDef {
